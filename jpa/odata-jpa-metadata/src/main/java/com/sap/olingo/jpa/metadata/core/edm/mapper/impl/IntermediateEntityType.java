@@ -132,6 +132,12 @@ final class IntermediateEntityType<T> extends IntermediateStructuredType<T> impl
   }
 
   @Override
+  public org.apache.olingo.commons.api.edm.FullQualifiedName getExternalFQN() {
+    return new org.apache.olingo.commons.api.edm.FullQualifiedName(
+        nameBuilder.getEntityNamespace(getExternalName()), getExternalName());
+  }
+
+  @Override
   public CsdlAnnotation getAnnotation(final String alias, final String term) throws ODataJPAModelException {
     getEdmItem();
     return filterAnnotation(alias, term);

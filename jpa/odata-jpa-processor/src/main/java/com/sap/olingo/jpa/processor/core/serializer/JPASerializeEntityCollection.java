@@ -57,6 +57,7 @@ final class JPASerializeEntityCollection implements JPAOperationSerializer {
           .serviceRoot(buildServiceRoot(request, serviceContext))
           .entitySetOrSingletonOrType(targetEdmBindingTarget.getName())
           .selectList(selectList)
+          .suffix(uriInfo.getDeltaTokenOption() == null ? null : ContextURL.Suffix.DELTA)
           .build();
     } catch (final URISyntaxException e) {
       throw new ODataJPASerializerException(e, HttpStatusCode.BAD_REQUEST);

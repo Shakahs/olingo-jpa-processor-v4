@@ -29,6 +29,10 @@ public abstract class JPAAbstractFilter implements JPAFilterComplier, JPAFilterC
     this.jpaEntityType = jpaEntityType;
     if (uriResource != null && uriResource.getFilterOption() != null) {
       this.expression = uriResource.getFilterOption().getExpression();
+    } else if (uriResource != null && uriResource.getApplyOption() != null
+        && uriResource.getApplyOption().getApplyItems().getFirst()
+            instanceof org.apache.olingo.server.api.uri.queryoption.apply.Filter filter) {
+      this.expression = filter.getFilterOption().getExpression();
     } else {
       this.expression = null;
     }

@@ -513,7 +513,7 @@ abstract class IntermediateStructuredType<T> extends IntermediateModelElement im
       throws ODataJPAModelException {
     final Map<String, IntermediateProperty> virtualProperties = new HashMap<>();
     for (final IntermediateNavigationProperty<?> naviProperty : getDeclaredNavigationPropertiesMap().values()) {
-      if (!naviProperty.isMapped()) {
+      if (!naviProperty.ignore() && !naviProperty.isMapped()) {
         for (final JPAJoinColumn joinColumn : naviProperty.getJoinColumns()) {
           final String dbColumnName = joinColumn.getName();
           final IntermediateModelElement property = this.getPropertyByDBFieldInternal(explicitProperties, dbColumnName);

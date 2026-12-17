@@ -46,7 +46,7 @@ public class IntermediateOperationHelper {
       }
     }
     if (result == null)
-      throw new ODataJPAModelException(FUNC_CONSTRUCTOR_MISSING, javaOperation.getClass().getName());
+      throw new ODataJPAModelException(FUNC_CONSTRUCTOR_MISSING, javaOperation.getDeclaringClass().getName());
     return result;
   }
 

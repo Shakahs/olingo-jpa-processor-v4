@@ -21,7 +21,7 @@ import org.apache.olingo.commons.api.edm.EdmType;
 import org.apache.olingo.server.api.OData;
 import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.uri.UriInfoResource;
-import org.apache.olingo.server.api.uri.UriParameter;
+import jakarta.persistence.criteria.AbstractQuery;
 import org.apache.olingo.server.api.uri.UriResource;
 import org.apache.olingo.server.api.uri.UriResourceFunction;
 import org.apache.olingo.server.api.uri.UriResourceKind;
@@ -78,6 +78,10 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
   @Override
   public JPAEntityType getEntityType() {
     return jpaComplier.getJpaEntityType();
+  }
+
+  AbstractQuery<?> getQuery() {
+    return jpaComplier.getParent().getQuery();
   }
 
   @Override
@@ -179,6 +183,18 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
   public JPAOperator visitMember(final Member member) throws ExpressionVisitException, ODataApplicationException {
 
     try (JPARuntimeMeasurement measurement = debugger.newMeasurement(this, "visitMember")) {
+      final var function = getFilterFunction(member.getResourcePath());
+      if (function != null) {
+        final JPAFunction implementation = jpaComplier.getSd().getFunction(function.getFunction());
+        if (implementation instanceof final JPADataBaseFunction databaseFunction) {
+          return new JPADBFunctionOperator(this, function.getParameters(), databaseFunction);
+        }
+        if (implementation instanceof final JPAJavaFunction javaFunction) {
+          return new JPAJavaFunctionOperator(this, function, javaFunction);
+        }
+        throw new ODataJPAFilterException(NOT_SUPPORTED_FILTER, NOT_IMPLEMENTED,
+            function.getFunction().getName());
+      }
       final JPAPath attributePath = determineAttributePath(this.jpaComplier.getJpaEntityType(),
           this.jpaComplier.getParent().getJpaEntity(), member, jpaComplier.getAssociation());
       checkTransient(attributePath);
@@ -188,15 +204,6 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
         return new JPALambdaAllOperation(this.jpaComplier, member);
       } else if (isAggregation(member.getResourcePath())) {
         return new JPAAggregationOperationImp(jpaComplier.getRoot(), jpaComplier.getConverter());
-      } else if (isCustomFunction(member.getResourcePath())) {
-        final UriResource resource = member.getResourcePath().getUriResourceParts().get(0);
-        final JPAFunction jpaFunction = this.jpaComplier.getSd().getFunction(
-            ((UriResourceFunction) resource).getFunction());
-        if (jpaFunction instanceof final JPADataBaseFunction dbFunction) {
-          final List<UriParameter> odataParams = ((UriResourceFunction) resource).getParameters();
-          return new JPADBFunctionOperator(this, odataParams, dbFunction);
-        } else
-          return new JPAJavaFunctionOperator(this, (UriResourceFunction) resource, (JPAJavaFunction) jpaFunction);
       }
       jpaComplier.getWatchDog().ifPresent(watchDog -> watchDog.watch(attributePath));
       return new JPAMemberOperator(this.jpaComplier.getRoot(), member, jpaComplier
@@ -293,10 +300,16 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
         && resourcePath.getUriResourceParts().get(0).getKind() == UriResourceKind.count);
   }
 
-  private boolean isCustomFunction(final UriInfoResource resourcePath) {
-
-    return (!resourcePath.getUriResourceParts().isEmpty()
-        && resourcePath.getUriResourceParts().get(0) instanceof UriResourceFunction);
+  private @Nullable UriResourceFunction getFilterFunction(final UriInfoResource resourcePath) {
+    final var segments = resourcePath.getUriResourceParts();
+    if (!segments.isEmpty() && segments.get(0) instanceof final UriResourceFunction function) {
+      return function;
+    }
+    if (segments.size() == 2 && segments.get(0).getKind() == UriResourceKind.it
+        && segments.get(1) instanceof final UriResourceFunction function) {
+      return function;
+    }
+    return null;
   }
 
   private @Nullable JPAPath determineAttributePath(@Nullable final JPAEntityType jpaEntityType,

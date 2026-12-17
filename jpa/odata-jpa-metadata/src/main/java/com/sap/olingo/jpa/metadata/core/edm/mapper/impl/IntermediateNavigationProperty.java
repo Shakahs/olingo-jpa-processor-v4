@@ -203,6 +203,11 @@ final class IntermediateNavigationProperty<S> extends IntermediateModelElement i
   }
 
   @Override
+  public boolean isFormulaJoin() {
+    return nameBuilder.isFormulaJoin(jpaAttribute);
+  }
+
+  @Override
   public boolean isCollection() {
     return jpaAttribute.isCollection();
   }
@@ -237,7 +242,7 @@ final class IntermediateNavigationProperty<S> extends IntermediateModelElement i
     if (edmNavigationProperty == null) {
       edmNavigationProperty = new CsdlNavigationProperty();
       edmNavigationProperty.setName(getExternalName());
-      edmNavigationProperty.setType(buildFQN(targetType.getExternalName()));
+      edmNavigationProperty.setType(targetType.getExternalFQN());
       edmNavigationProperty.setCollection(jpaAttribute.isCollection());
       edmNavigationProperty.setAnnotations(edmAnnotations);
       edmNavigationProperty.getReferentialConstraints().addAll(getReferentialConstraints());
@@ -416,7 +421,7 @@ final class IntermediateNavigationProperty<S> extends IntermediateModelElement i
       final var column = annotatedElement.getAnnotation(JoinColumn.class);
       if (column != null) {
         result.add(buildOneJoinColumnPair(isSourceOne, column));
-      } else {
+      } else if (!isFormulaJoin()) {
         // No explicit Join Columns given: Build implicit one.
         result.add(buildImplicitJoinColumnPair(isSourceOne));
       }

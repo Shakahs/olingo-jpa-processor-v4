@@ -20,6 +20,10 @@ import org.apache.olingo.commons.api.edm.provider.CsdlEntityType;
  *
  */
 public interface JPAEdmNameBuilder {
+  default boolean isFormulaJoin(final Attribute<?, ?> association) {
+    return false;
+  }
+
   static final String DB_FIELD_NAME_PATTERN = "\"&1\"";
 
   /**
@@ -124,6 +128,10 @@ public interface JPAEdmNameBuilder {
    */
   @Nonnull
   String getNamespace();
+
+  default String getEntityNamespace(String entityName) {
+    return getNamespace();
+  }
 
   /**
    * Build the name of the database column in case it is not provided by the annotation {@link Column}.

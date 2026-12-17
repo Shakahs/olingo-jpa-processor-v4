@@ -1,5 +1,6 @@
 package com.sap.olingo.jpa.metadata.api;
 
+import jakarta.persistence.criteria.AbstractQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.From;
 
@@ -12,4 +13,6 @@ public interface JPAODataQueryContext {
   <X, Y> From<X, Y> getFrom();
 
   JPAEntityType getEntityType();
+
+  AbstractQuery<?> getQuery();
 }

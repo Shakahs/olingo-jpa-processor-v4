@@ -44,8 +44,7 @@ import com.sap.olingo.jpa.metadata.core.edm.mapper.exception.ODataJPAModelExcept
 import com.sap.olingo.jpa.processor.core.api.JPAODataRequestContextAccess;
 import com.sap.olingo.jpa.processor.core.converter.JPAExpandResult;
 import com.sap.olingo.jpa.processor.core.converter.JPATupleRowConverter;
-import com.sap.olingo.jpa.processor.core.exception.ODataJPANotImplementedException;
-import com.sap.olingo.jpa.processor.core.exception.ODataJPAProcessException;
+import com.sap.olingo.jpa.processor.core.query.JPAApplyQuery;
 import com.sap.olingo.jpa.processor.core.exception.ODataJPAProcessorException;
 import com.sap.olingo.jpa.processor.core.exception.ODataJPAQueryException;
 import com.sap.olingo.jpa.processor.core.query.JPACollectionItemInfo;
@@ -80,7 +79,11 @@ public final class JPANavigationRequestProcessor extends JPAAbstractGetRequestPr
       final ContentType responseFormat) throws ODataException {
 
     try (var measurement = debugger.newMeasurement(this, "retrieveData")) {
-      checkRequestSupported();
+      if (uriInfo.getApplyOption() != null) {
+        new JPAApplyQuery(odata, requestContext)
+            .writeResult(serviceMetadata, responseFormat, response);
+        return;
+      }
       // Create a JPQL Query and execute it
       JPAJoinQuery query = null;
       try {
@@ -89,7 +92,12 @@ public final class JPANavigationRequestProcessor extends JPAAbstractGetRequestPr
         throw new ODataJPAProcessorException(QUERY_PREPARATION_ERROR, HttpStatusCode.INTERNAL_SERVER_ERROR, e);
       }
 
-      final var result = query.execute();
+      var provider = requestContext.getRequestParameter().get(
+          com.sap.olingo.jpa.processor.core.api.JPAChangeTracking.class.getName());
+      var window = provider instanceof com.sap.olingo.jpa.processor.core.api.JPAChangeTracking tracking
+          ? tracking.beginRead(odata, requestContext.getEntityManager(), request, uriInfo)
+          : null;
+      final var result = query.execute(window);
       // Validate If-Match and If-None-Match headers
       final var conditionValidationResult = validateEntityTag(result, requestContext.getHeader());
       // Read Expand and Collection
@@ -113,6 +121,9 @@ public final class JPANavigationRequestProcessor extends JPAAbstractGetRequestPr
       }
       // Set Next Link
       entityCollection.setNext(buildNextLink(uriInfo));
+      if (window != null) {
+        entityCollection = window.completeRead((org.apache.olingo.commons.api.data.EntityCollection) entityCollection, response);
+      }
       // Count results if requested
       final var countOption = uriInfo.getCountOption();
       if (countOption != null && countOption.getValue())
@@ -167,10 +178,6 @@ public final class JPANavigationRequestProcessor extends JPAAbstractGetRequestPr
     }
   }
 
-  void checkRequestSupported() throws ODataJPAProcessException {
-    if (uriInfo.getApplyOption() != null)
-      throw new ODataJPANotImplementedException("$apply");
-  }
 
   /**
    * Validate

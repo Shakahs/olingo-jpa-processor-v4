@@ -32,6 +32,11 @@ public class JPAJoinQuery extends JPAAbstractRootJoinQuery implements JPAQuery {
 
   @Override
   public JPAConvertibleResult execute() throws ODataApplicationException {
+    return execute(null);
+  }
+
+  public JPAConvertibleResult execute(com.sap.olingo.jpa.processor.core.api.JPAChangeTracking.Window window)
+      throws ODataApplicationException {
     // Pre-process URI parameter, so they can be used at different places
     final var selectionPath = buildSelectionPathList(this.uriResource);
     try (var measurement = debugger.newMeasurement(this, "execute")) {
@@ -44,7 +49,10 @@ public class JPAJoinQuery extends JPAAbstractRootJoinQuery implements JPAQuery {
           .distinct(determineDistinct());
 
       final var whereClause = createWhere();
-      if (whereClause != null) {
+      if (window != null) {
+        var changes = window.changes(cb, target);
+        cq.where(whereClause == null ? changes : cb.and(whereClause, changes));
+      } else if (whereClause != null) {
         cq.where(whereClause);
       }
 

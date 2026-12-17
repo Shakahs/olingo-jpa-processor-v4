@@ -182,10 +182,7 @@ class IntermediateServiceDocument implements JPAServiceDocument {
    */
   @Override
   public JPAEntityType getEntity(final EdmType edmType) throws ODataJPAModelException {
-    final IntermediateSchema schema = schemaListInternalKey.get(edmType.getNamespace());
-    if (schema != null)
-      return schema.getEntityType(edmType.getName());
-    return null;
+    return getEntity(edmType.getFullQualifiedName());
   }
 
   /*
@@ -244,7 +241,9 @@ class IntermediateServiceDocument implements JPAServiceDocument {
    */
   @Override
   public JPAEntityType getEntity(final FullQualifiedName typeName) {
-    final IntermediateSchema schema = schemaListInternalKey.get(typeName.getNamespace());
+    if (!nameBuilder.getEntityNamespace(typeName.getName()).equals(typeName.getNamespace()))
+      return null;
+    final IntermediateSchema schema = schemaListInternalKey.get(nameBuilder.getNamespace());
     if (schema != null)
       return schema.getEntityType(typeName.getName());
     return null;

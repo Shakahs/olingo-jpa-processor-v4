@@ -3,6 +3,9 @@ package com.sap.olingo.jpa.metadata.core.edm.mapper.api;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.exception.ODataJPAModelException;
 
 public interface JPAAssociationAttribute extends JPAAttribute {
+  default boolean isFormulaJoin() {
+    return false;
+  }
 
   public JPAStructuredType getTargetEntity() throws ODataJPAModelException;
 

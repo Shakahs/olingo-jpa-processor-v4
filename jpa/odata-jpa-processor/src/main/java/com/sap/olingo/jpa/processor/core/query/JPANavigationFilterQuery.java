@@ -122,9 +122,19 @@ public class JPANavigationFilterQuery extends JPANavigationSubQuery implements E
       @Nullable final VisitableExpression expression, final List<Path<Comparable<?>>> inPath)
       throws ODataApplicationException {
 
-    createSelectClauseJoin(subQuery, queryRoot, determineAggregationRightColumns(), false);
-    Expression<Boolean> whereCondition = addWhereClause(
-        createWhereByAssociation(from, queryRoot, determineJoinColumns()),
+    final Expression<Boolean> relation;
+    if (association.getLeaf().isFormulaJoin()) {
+      try {
+        createSelectClauseJoin(subQuery, queryRoot, jpaEntity.getKeyPath(), false);
+      } catch (final ODataJPAModelException e) {
+        throw new ODataJPAQueryException(e, HttpStatusCode.INTERNAL_SERVER_ERROR);
+      }
+      relation = cb.equal(from.get(association.getLeaf().getInternalName()), queryRoot);
+    } else {
+      createSelectClauseJoin(subQuery, queryRoot, determineAggregationRightColumns(), false);
+      relation = createWhereByAssociation(from, queryRoot, determineJoinColumns());
+    }
+    Expression<Boolean> whereCondition = addWhereClause(relation,
         createWhereByKey(queryRoot, this.keyPredicates, jpaEntity));
     if (childQuery != null) {
       whereCondition = cb.and(whereCondition,

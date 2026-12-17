@@ -104,7 +104,7 @@ public class JPAJavaFunctionProcessor {
     final EdmParameter edmParam = edmFunction.getParameter(parameter.getName());
     try {
       switch (edmParam.getType().getKind()) {
-        case PRIMITIVE:
+        case DEFINITION, PRIMITIVE:
           return ((EdmPrimitiveType) edmParam.getType()).valueOfString(value, false, edmParam.getMaxLength(),
               edmParam.getPrecision(), edmParam.getScale(), true, parameter.getType());
         case ENUM:

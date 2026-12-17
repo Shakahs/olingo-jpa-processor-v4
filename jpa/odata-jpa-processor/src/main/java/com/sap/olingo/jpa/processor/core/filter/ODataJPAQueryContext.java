@@ -1,5 +1,6 @@
 package com.sap.olingo.jpa.processor.core.filter;
 
+import jakarta.persistence.criteria.AbstractQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.From;
 
@@ -11,8 +12,10 @@ public class ODataJPAQueryContext implements JPAODataQueryContext {
   private final From<?, ?> from;
   private final CriteriaBuilder cb;
   private final JPAEntityType et;
+  private final JPAVisitor visitor;
 
   public ODataJPAQueryContext(final JPAVisitor visitor) {
+    this.visitor = visitor;
     this.from = visitor.getRoot();
     this.cb = visitor.getCriteriaBuilder();
     this.et = visitor.getEntityType();
@@ -22,6 +25,11 @@ public class ODataJPAQueryContext implements JPAODataQueryContext {
   @SuppressWarnings("unchecked")
   public <X, Y> From<X, Y> getFrom() {
     return (From<X, Y>) from;
+  }
+
+  @Override
+  public AbstractQuery<?> getQuery() {
+    return visitor.getQuery();
   }
 
   @Override

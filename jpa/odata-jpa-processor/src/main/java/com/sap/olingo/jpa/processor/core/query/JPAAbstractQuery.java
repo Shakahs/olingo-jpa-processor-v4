@@ -238,10 +238,10 @@ public abstract class JPAAbstractQuery {
     }
   }
 
-  protected <T, S> Join<T, S> createJoinFromPath(final String alias, final List<JPAElement> pathList,
-      final From<T, S> root, final JoinType finalJoinType) {
+  protected Join<?, ?> createJoinFromPath(final String alias, final List<JPAElement> pathList,
+      final From<?, ?> root, final JoinType finalJoinType) {
 
-    Join<T, S> join = null;
+    Join<?, ?> join = null;
     JoinType joinType;
     for (int i = 0; i < pathList.size(); i++) {
       if (i == pathList.size() - 1) {
