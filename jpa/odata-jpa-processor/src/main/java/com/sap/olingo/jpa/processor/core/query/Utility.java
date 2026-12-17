@@ -314,6 +314,9 @@ public final class Utility {
   private static EdmBindingTarget determineBindingTargetOfNavigation(final EdmBindingTarget targetEdmBindingTarget,
       final UriResourceNavigation resourceItem, final StringBuilder navigationPropertyName) {
 
+    if (resourceItem.getProperty().containsTarget())
+      return new EdmBoundCast(resourceItem.getProperty().getType(), targetEdmBindingTarget);
+
     final EdmBindingTarget target = targetEdmBindingTarget.getRelatedBindingTarget(navigationPropertyName
         .toString());
     if (target instanceof EdmBindingTarget) {
