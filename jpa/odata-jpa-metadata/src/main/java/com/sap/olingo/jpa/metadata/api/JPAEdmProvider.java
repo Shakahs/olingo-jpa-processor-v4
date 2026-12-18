@@ -197,8 +197,11 @@ public class JPAEdmProvider extends CsdlAbstractEdmProvider {
   @Override
   public CsdlEntityType getEntityType(final FullQualifiedName entityTypeName) throws ODataException {
 
+    // The public entity namespace may differ from the persistence unit's schema.
+    if (!nameBuilder.getEntityNamespace(entityTypeName.getName()).equals(entityTypeName.getNamespace()))
+      return null;
     for (final CsdlSchema schema : serviceDocument.getEdmSchemas()) {
-      if (schema.getNamespace().equals(entityTypeName.getNamespace())) {
+      if (schema.getNamespace().equals(nameBuilder.getNamespace())) {
         return schema.getEntityType(entityTypeName.getName());
       }
     }

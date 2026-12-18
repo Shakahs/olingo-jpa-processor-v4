@@ -27,6 +27,7 @@ import com.sap.olingo.jpa.processor.core.exception.ODataJPAFilterException;
 final class JPANavigationOperation extends JPAAbstractNavigationOperation {
 
   final JPALiteralOperator operand;
+  private final JPANavigationOperation nested;
 
   private static final OperatorPair determineOperatorsLeftRight(final JPAOperator left, final JPAOperator right) {
     if (left instanceof final JPAMemberOperator memberOperator)
@@ -47,6 +48,7 @@ final class JPANavigationOperation extends JPAAbstractNavigationOperation {
       final JPAFilterComplierAccess jpaComplier) {
     super(jpaComplier, jpaNavigationOperation.methodCall, operator, jpaNavigationOperation.jpaMember);
     this.operand = operand;
+    this.nested = jpaNavigationOperation;
   }
 
   JPANavigationOperation(final JPAFilterComplierAccess jpaComplier, final BinaryOperatorKind operator,
@@ -54,17 +56,31 @@ final class JPANavigationOperation extends JPAAbstractNavigationOperation {
 
     super(jpaComplier, null, operator, determineOperatorsLeftRight(left, right).member);
     this.operand = determineOperatorsLeftRight(left, right).literal;
+    this.nested = null;
   }
 
   public JPANavigationOperation(final JPAFilterComplierAccess jpaComplier, final MethodKind methodCall,
       final List<JPAOperator> parameters) {
 
     super(jpaComplier, methodCall, null, determineOperatorsByParameters(parameters));
+    this.nested = null;
     if (parameters.get(0) instanceof JPAMemberOperator) {
       operand = parameters.size() > 1 ? (JPALiteralOperator) parameters.get(1) : null;
     } else {
       operand = (JPALiteralOperator) parameters.get(0);
     }
+  }
+
+  JPANavigationOperation(final JPAFilterComplierAccess compiler, final MethodKind method,
+      final JPANavigationOperation navigation, final JPALiteralOperator literal) {
+    super(compiler, method, null, navigation.jpaMember);
+    this.nested = navigation;
+    this.operand = literal;
+  }
+
+  private JPAVisitableExpression methodExpression() {
+    return nested == null ? new JPAMethodExpression(getMember(), operand, methodCall)
+        : new JPAMethodExpression(nested.methodExpression(), operand, methodCall);
   }
 
   @SuppressWarnings("unchecked")
@@ -87,10 +103,9 @@ final class JPANavigationOperation extends JPAAbstractNavigationOperation {
           operator);
     }
     if (operator == null && methodCall != null) {
-      return new JPAMethodExpression(getMember(), operand, this.methodCall);
+      return methodExpression();
     } else {
-      final JPAVisitableExpression methodExpression = new JPAMethodExpression(getMember(), operand, this.methodCall);
-      return new JPABinaryExpression(methodExpression, operand.getLiteral(), operator);
+      return new JPABinaryExpression(nested.methodExpression(), operand.getLiteral(), operator);
     }
   }
 

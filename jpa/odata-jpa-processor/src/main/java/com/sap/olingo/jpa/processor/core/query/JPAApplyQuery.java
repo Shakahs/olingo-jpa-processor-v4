@@ -24,11 +24,18 @@ import org.apache.olingo.commons.api.data.EntityCollection;
 import org.apache.olingo.commons.api.data.Property;
 import org.apache.olingo.commons.api.data.ValueType;
 import org.apache.olingo.commons.api.edm.EdmPrimitiveTypeKind;
+import org.apache.olingo.commons.api.edm.EdmPrimitiveType;
+import org.apache.olingo.commons.api.edm.EdmEnumType;
+import org.apache.olingo.commons.api.edm.EdmProperty;
+import org.apache.olingo.commons.api.edm.EdmTypeDefinition;
 import org.apache.olingo.commons.api.edm.FullQualifiedName;
 import org.apache.olingo.commons.api.edm.provider.CsdlAbstractEdmProvider;
 import org.apache.olingo.commons.api.edm.provider.CsdlComplexType;
 import org.apache.olingo.commons.api.edm.provider.CsdlEntityType;
+import org.apache.olingo.commons.api.edm.provider.CsdlEdmProvider;
+import org.apache.olingo.commons.api.edm.provider.CsdlEnumType;
 import org.apache.olingo.commons.api.edm.provider.CsdlProperty;
+import org.apache.olingo.commons.api.edm.provider.CsdlTerm;
 import org.apache.olingo.commons.api.ex.ODataException;
 import org.apache.olingo.commons.api.format.ContentType;
 import org.apache.olingo.commons.api.http.HttpHeader;
@@ -56,7 +63,15 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
   private final Map<String, Expression<?>> projections = new LinkedHashMap<>();
   private final Map<String, List<JPAAssociationStep>> parents = new LinkedHashMap<>();
   private final Map<String, From<?, ?>> related = new LinkedHashMap<>();
-  private final Map<String, EdmPrimitiveTypeKind> projectedTypes = new LinkedHashMap<>();
+  private final Map<String, ProjectionType> projectedTypes = new LinkedHashMap<>();
+  private final Map<String, EdmProperty> sourceProperties = new LinkedHashMap<>();
+
+  private record ProjectionType(EdmPrimitiveTypeKind kind, Integer precision, Integer scale,
+      FullQualifiedName enumeration) {
+    ProjectionType(EdmPrimitiveTypeKind kind) { this(kind, null, null, null); }
+    ProjectionType(EdmPrimitiveTypeKind kind, Integer precision, Integer scale) { this(kind, precision, scale, null); }
+    FullQualifiedName typeName() { return enumeration == null ? kind.getFullQualifiedName() : enumeration; }
+  }
 
   private record JPAAssociationStep(String path, String attribute, JPAEntityType type) {}
   private final Map<String, Expression<?>> keys = new LinkedHashMap<>();
@@ -118,9 +133,9 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
       throw new ODataApplicationException("Selection denied", 403, Locale.ROOT);
     }
     for (var name : keyNames) {
-      var key = ExpressionUtility.convertToCriteriaPath(joins, joinParent(name), paths.get(name));
+      var key = selectExpression(joins, name, paths.get(name));
       keys.put(name, key);
-      addProjection(name, key, paths.get(name).getLeaf().getEdmType());
+      addProjection(name, key, sourceType(name, paths.get(name)));
     }
     if (aggregate != null) {
       for (var measure : aggregate.getExpressions()) {
@@ -141,7 +156,7 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
     addTopSkip(query);
     var binding = Utility.determineBindingTarget(uriResource.getUriResourceParts());
     var typeName = binding.getEntityType().getFullQualifiedName();
-    var projection = new ResultProjection();
+    var projection = new ResultProjection((CsdlEdmProvider) getRequestParameter().get(CsdlEdmProvider.class.getName()));
     projectedTypes.forEach(projection::addColumn);
     for (var row : query.getResultList()) {
       var entity = new Entity();
@@ -188,6 +203,18 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
     var name = pathName(parts);
     parents.put(name, chain);
     paths.put(name, path);
+    sourceProperties.put(name, ((UriResourceProperty) parts.getLast()).getProperty());
+  }
+
+  private ProjectionType sourceType(String name, JPAPath path) throws ODataException {
+    var property = sourceProperties.get(name);
+    var type = property.getType() instanceof EdmTypeDefinition definition
+        ? definition.getUnderlyingType() : property.getType();
+    if (type instanceof EdmEnumType enumeration)
+      return new ProjectionType(path.getLeaf().getEdmType(), null, null, enumeration.getFullQualifiedName());
+    var kind = type instanceof EdmPrimitiveType primitive
+        ? EdmPrimitiveTypeKind.valueOfFQN(primitive.getFullQualifiedName()) : path.getLeaf().getEdmType();
+    return new ProjectionType(kind, property.getPrecision(), property.getScale());
   }
 
   private From<?, ?> joinParent(String name) throws ODataException {
@@ -209,13 +236,27 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
   private static final class ResultProjection extends CsdlAbstractEdmProvider {
     private final List<CsdlProperty> fields = new ArrayList<>();
     private final Map<FullQualifiedName, CsdlComplexType> structures = new LinkedHashMap<>();
+    private final java.util.Set<FullQualifiedName> enumerations = new java.util.HashSet<>();
+    private final CsdlEdmProvider contract;
+
+    ResultProjection(CsdlEdmProvider contract) { this.contract = contract; }
+
+    @Override
+    public CsdlEnumType getEnumType(FullQualifiedName name) throws ODataException {
+      return contract == null ? null : contract.getEnumType(name);
+    }
+
+    @Override
+    public CsdlTerm getTerm(FullQualifiedName name) throws ODataException {
+      return contract == null ? null : contract.getTerm(name);
+    }
 
     @Override
     public CsdlComplexType getComplexType(FullQualifiedName name) {
       return structures.get(name);
     }
 
-    void addColumn(String path, EdmPrimitiveTypeKind kind) {
+    void addColumn(String path, ProjectionType projection) {
       var members = fields;
       var prefix = new StringBuilder();
       var parts = path.split("/");
@@ -229,7 +270,9 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
         }
         members = structures.get(type).getProperties();
       }
-      members.add(new CsdlProperty().setName(parts[parts.length - 1]).setType(kind.getFullQualifiedName()));
+      if (projection.enumeration() != null) enumerations.add(projection.enumeration());
+      members.add(new CsdlProperty().setName(parts[parts.length - 1])
+          .setType(projection.typeName()).setPrecision(projection.precision()).setScale(projection.scale()));
     }
 
     private void populate(Tuple row, List<Property> output, String prefix, List<CsdlProperty> members) {
@@ -237,7 +280,15 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
         var name = field.getName();
         var nested = structures.get(field.getTypeAsFQNObject());
         if (nested == null) {
-          output.add(new Property(field.getType(), name, ValueType.PRIMITIVE, row.get(prefix + name)));
+          var value = row.get(prefix + name);
+          if (value instanceof java.time.LocalDateTime dateTime) {
+            if (EdmPrimitiveTypeKind.Date.getFullQualifiedName().equals(field.getTypeAsFQNObject()))
+              value = dateTime.toLocalDate();
+            else if (EdmPrimitiveTypeKind.String.getFullQualifiedName().equals(field.getTypeAsFQNObject()))
+              value = dateTime.toString();
+          }
+          output.add(new Property(field.getType(), name, enumerations.contains(field.getTypeAsFQNObject())
+              ? ValueType.ENUM : ValueType.PRIMITIVE, value));
         } else {
           var value = new ComplexValue();
           populate(row, value.getValue(), prefix + name + "/", nested.getProperties());
@@ -247,13 +298,23 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
     }
   }
 
-  private void addProjection(String alias, Expression<?> value, EdmPrimitiveTypeKind kind)
+  private void addProjection(String alias, Expression<?> value, ProjectionType type)
       throws ODataApplicationException {
     if (alias == null || projections.putIfAbsent(alias, value) != null) {
       throw new ODataApplicationException("Invalid aggregate alias", 400, Locale.ROOT);
     }
     value.alias(alias);
-    projectedTypes.put(alias, kind);
+    projectedTypes.put(alias, type);
+  }
+
+  private Expression<?> selectExpression(Map<String, From<?, ?>> joins, String name, JPAPath path)
+      throws ODataException {
+    var parent = joinParent(name);
+    if (path.isTransient()) {
+      return calculatedProperty(path, parent).orElseThrow(() ->
+          new ODataJPANotImplementedException("Calculated aggregate property " + name));
+    }
+    return ExpressionUtility.convertToCriteriaPath(joins, parent, path);
   }
 
   private <T extends Comparable<? super T>> void addAggregate(AggregateExpression measure, Map<String, From<?, ?>> joins,
@@ -262,26 +323,55 @@ public final class JPAApplyQuery extends JPAAbstractRootJoinQuery {
     if (measure.getStandardMethod() == null) {
       var parts = measure.getPath();
       var name = pathName(parts.subList(0, parts.size() - 1));
-      Expression<?> counted = name.isEmpty() ? target
-          : ExpressionUtility.convertToCriteriaPath(joins, joinParent(name), paths.get(name));
-      addProjection(alias, cb.count(counted), EdmPrimitiveTypeKind.Int64);
+      Expression<?> counted = name.isEmpty() ? target : selectExpression(joins, name, paths.get(name));
+      addProjection(alias, cb.count(counted), new ProjectionType(EdmPrimitiveTypeKind.Int64));
       return;
     }
     var member = (Member) measure.getExpression();
     var name = pathName(member.getResourcePath().getUriResourceParts());
     var path = paths.get(name);
-    var kind = path.getLeaf().getEdmType();
-    var operand = ExpressionUtility.<Number>convertToCriteriaPath(joins, joinParent(name), path);
+    var source = sourceType(name, path);
+    var kind = source.kind();
+    var operand = selectExpression(joins, name, path);
     switch (measure.getStandardMethod()) {
-      case COUNT_DISTINCT -> addProjection(alias, cb.countDistinct(operand), EdmPrimitiveTypeKind.Int64);
-      case SUM -> addProjection(alias, cb.sum(operand), switch (kind) {
-        case Byte, SByte, Int16, Int32 -> EdmPrimitiveTypeKind.Int64;
-        default -> kind;
+      case COUNT_DISTINCT -> addProjection(alias, cb.countDistinct(operand), new ProjectionType(EdmPrimitiveTypeKind.Int64));
+      case SUM -> addProjection(alias, cb.sum(numericExpression(joins, name, path, operand)), switch (kind) {
+        case Byte, SByte, Int16, Int32 -> new ProjectionType(EdmPrimitiveTypeKind.Int64);
+        default -> new ProjectionType(kind, null, source.scale());
       });
-      case AVERAGE -> addProjection(alias, cb.avg(operand), EdmPrimitiveTypeKind.Double);
-      case MIN -> addProjection(alias, cb.least(ExpressionUtility.<T>convertToCriteriaPath(joins, target, path)), kind);
-      case MAX -> addProjection(alias, cb.greatest(ExpressionUtility.<T>convertToCriteriaPath(joins, target, path)), kind);
+      case AVERAGE -> addProjection(alias, cb.avg(numericExpression(joins, name, path, operand)), new ProjectionType(EdmPrimitiveTypeKind.Double));
+      case MIN -> addProjection(alias, extreme(joins, name, path, operand, false), source);
+      case MAX -> addProjection(alias, extreme(joins, name, path, operand, true), source);
     }
+  }
+
+  private Expression<? extends Number> numericExpression(Map<String, From<?, ?>> joins, String name,
+      JPAPath path, Expression<?> operand) throws ODataException {
+    if (!path.isTransient()) return ExpressionUtility.<Number>convertToCriteriaPath(joins, joinParent(name), path);
+    return switch (path.getLeaf().getEdmType()) {
+      case Decimal -> operand.as(java.math.BigDecimal.class);
+      case Double -> operand.as(Double.class);
+      case Single -> operand.as(Float.class);
+      case Byte, SByte, Int16, Int32 -> operand.as(Integer.class);
+      case Int64 -> operand.as(Long.class);
+      default -> throw new ODataApplicationException("Numeric aggregate property required: " + name, 400, Locale.ROOT);
+    };
+  }
+
+  private <T extends Comparable<? super T>> Expression<?> extreme(Map<String, From<?, ?>> joins, String name,
+      JPAPath path, Expression<?> operand, boolean maximum) throws ODataException {
+    if (!path.isTransient()) {
+      var value = ExpressionUtility.<T>convertToCriteriaPath(joins, joinParent(name), path);
+      return maximum ? cb.greatest(value) : cb.least(value);
+    }
+    return switch (path.getLeaf().getEdmType()) {
+      case Decimal, Double, Single, Byte, SByte, Int16, Int32, Int64 -> maximum
+          ? cb.max(numericExpression(joins, name, path, operand)) : cb.min(numericExpression(joins, name, path, operand));
+      case String -> maximum ? cb.greatest(operand.as(String.class)) : cb.least(operand.as(String.class));
+      case Date -> maximum ? cb.greatest(operand.as(java.time.LocalDate.class)) : cb.least(operand.as(java.time.LocalDate.class));
+      case DateTimeOffset -> maximum ? cb.greatest(operand.as(java.time.Instant.class)) : cb.least(operand.as(java.time.Instant.class));
+      default -> throw new ODataJPANotImplementedException("Calculated aggregate property " + name);
+    };
   }
 
   private void orderGroups() throws ODataApplicationException {

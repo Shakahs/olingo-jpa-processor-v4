@@ -77,7 +77,9 @@ public final class JPAFilterElementComplier extends JPAAbstractFilter {
 
     try (JPARuntimeMeasurement measurement = parent.getDebugger().newMeasurement(this, "compile")) {
       final ExpressionVisitor<JPAOperator> visitor = new JPAVisitor(this);
-      return (Expression<Boolean>) expression.accept(visitor).get();
+      final Object condition = expression.accept(visitor).get();
+      return condition instanceof Boolean constant ? em.getCriteriaBuilder().literal(constant)
+          : (Expression<Boolean>) condition;
     }
   }
 

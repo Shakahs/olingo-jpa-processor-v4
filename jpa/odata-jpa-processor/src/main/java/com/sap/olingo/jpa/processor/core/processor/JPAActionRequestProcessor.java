@@ -19,6 +19,7 @@ import org.apache.olingo.server.api.OData;
 import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.ODataRequest;
 import org.apache.olingo.server.api.ODataResponse;
+import org.apache.olingo.server.api.ServiceMetadata;
 import org.apache.olingo.server.api.deserializer.ODataDeserializer;
 import org.apache.olingo.server.api.uri.UriResource;
 import org.apache.olingo.server.api.uri.UriResourceAction;
@@ -28,6 +29,7 @@ import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAAction;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAEntityType;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.exception.ODataJPAModelException;
 import com.sap.olingo.jpa.processor.core.api.JPAODataRequestContextAccess;
+import com.sap.olingo.jpa.processor.core.api.JPAODataTransactionFactory.JPAODataTransaction;
 import com.sap.olingo.jpa.processor.core.exception.ODataJPAProcessorException;
 import com.sap.olingo.jpa.processor.core.modify.JPAConversionHelper;
 
@@ -57,17 +59,27 @@ public class JPAActionRequestProcessor extends JPAOperationRequestProcessor {
 
     final List<UriResource> resourceList = uriInfo.getUriResourceParts();
     final UriResourceAction resource = (UriResourceAction) resourceList.get(resourceList.size() - 1);
+    JPAODataTransaction ownTransaction = null;
     try {
+      JPAOperationAuthorization.requirePermissions(resource.getAction(), requestContext);
       final JPAAction jpaAction = sd.getAction(resource.getAction());
       if (jpaAction == null)
         throw new ODataJPAProcessorException(ACTION_UNKNOWN, BAD_REQUEST, resource.getAction().getName());
+      final var metadata = (ServiceMetadata) requestContext.getRequestParameter().get(ServiceMetadata.class.getName());
+      registerOperationEntityWriter(metadata);
+      if (metadata != null)
+        requestContext.getRequestParameter().put(com.sap.olingo.jpa.metadata.api.JPAOperationEntityReader.class.getName(),
+            new JPAOperationGraphReader(odata, sd, em, metadata));
       final Object instance = createInstance(jpaAction, em, requestContext.getHeader(), requestContext
           .getRequestParameter());
 
-      final ODataDeserializer deserializer = odata.createDeserializer(requestFormat);
+      final ODataDeserializer deserializer = metadata == null ? odata.createDeserializer(requestFormat)
+          : odata.createDeserializer(requestFormat, metadata);
       final Map<String, org.apache.olingo.commons.api.data.Parameter> actionParameter =
           deserializer.actionParameters(request.getBody(), resource.getAction()).getActionParameters();
 
+      if (!requestContext.getTransactionFactory().hasActiveTransaction())
+        ownTransaction = requestContext.getTransactionFactory().createTransaction();
       final List<Object> parameter = convertActionParameter(resourceList, resource, jpaAction, actionParameter);
       Annotatable r = null;
       EdmType returnType = null;
@@ -83,6 +95,14 @@ public class JPAActionRequestProcessor extends JPAOperationRequestProcessor {
       else
         response.setStatusCode(successStatusCode);
 
+      if (ownTransaction != null) {
+        requestContext.getCUDRequestHandler().validateChanges(em);
+        ownTransaction.commit();
+        ownTransaction = null;
+      }
+
+    } catch (ODataApplicationException e) {
+      throw e;
     } catch (InstantiationException | IllegalAccessException | IllegalArgumentException e) {
       throw new ODataJPAProcessorException(e, INTERNAL_SERVER_ERROR);
     } catch (InvocationTargetException | ODataException e) {
@@ -91,6 +111,8 @@ public class JPAActionRequestProcessor extends JPAOperationRequestProcessor {
       } else {
         throw new ODataJPAProcessorException(e, INTERNAL_SERVER_ERROR);
       }
+    } finally {
+      if (ownTransaction != null && ownTransaction.isActive()) ownTransaction.rollback();
     }
   }
 

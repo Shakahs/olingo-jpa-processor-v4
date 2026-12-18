@@ -162,10 +162,14 @@ public final class JPACUDRequestProcessor extends JPAAbstractRequestProcessor {
         throw new ODataJPAProcessorException(WRONG_RETURN_TYPE, INTERNAL_SERVER_ERROR, result.getClass().toString(),
             requestEntity.getEntityType().getTypeClass().toString());
       }
+      try {
+        createCreateResponse(request, response, responseFormat, requestEntity, edmEntitySetInfo, result);
+      } catch (final ODataJPAProcessException | ODataLibraryException | RuntimeException e) {
+        checkForRollback(ownTransaction, foreignTransaction);
+        throw e;
+      }
       if (!foreignTransaction)
         ownTransaction.commit();
-
-      createCreateResponse(request, response, responseFormat, requestEntity, edmEntitySetInfo, result);
     }
   }
 
@@ -292,15 +296,20 @@ public final class JPACUDRequestProcessor extends JPAAbstractRequestProcessor {
             updateResult.modifiedEntity().getClass().toString(), requestEntity.getEntityType().getTypeClass()
                 .toString());
       }
+      try {
+        if (!foreignTransaction) em.flush();
+        if (updateResult.wasCreate()) {
+          createCreateResponse(request, response, responseFormat, requestEntity.getEntityType(),
+              (EdmEntitySet) edmBindingTargetInfo.getEdmBindingTarget(), updateResult.modifiedEntity()); // Singleton
+        } else {
+          createUpdateResponse(request, response, responseFormat, requestEntity, edmBindingTargetInfo, updateResult);
+        }
+      } catch (final ODataJPAProcessException | ODataLibraryException | RuntimeException e) {
+        checkForRollback(ownTransaction, foreignTransaction);
+        throw e;
+      }
       if (!foreignTransaction)
         ownTransaction.commit();
-
-      if (updateResult.wasCreate()) {
-        createCreateResponse(request, response, responseFormat, requestEntity.getEntityType(),
-            (EdmEntitySet) edmBindingTargetInfo.getEdmBindingTarget(), updateResult.modifiedEntity()); // Singleton
-      } else {
-        createUpdateResponse(request, response, responseFormat, requestEntity, edmBindingTargetInfo, updateResult);
-      }
     }
   }
 

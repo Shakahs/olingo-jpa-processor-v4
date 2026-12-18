@@ -46,4 +46,7 @@ public @interface EdmParameter {
    */
   Class<?> type() default Object.class;
 
+  /** A qualified CSDL type for parameters represented by Olingo data values. */
+  String typeName() default "";
+
 }

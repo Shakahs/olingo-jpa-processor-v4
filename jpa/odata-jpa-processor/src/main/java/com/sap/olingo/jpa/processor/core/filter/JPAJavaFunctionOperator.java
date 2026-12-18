@@ -6,6 +6,7 @@ import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.uri.UriResourceFunction;
 
 import com.sap.olingo.jpa.metadata.api.JPAODataQueryContext;
+import com.sap.olingo.jpa.metadata.api.JPARequestParameterMap;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAJavaFunction;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAServiceDocument;
 import com.sap.olingo.jpa.processor.core.processor.JPAJavaFunctionProcessor;
@@ -21,6 +22,7 @@ public final class JPAJavaFunctionOperator implements JPAExpression {
   private final JPAJavaFunction jpaFunction;
   private final UriResourceFunction resource;
   private final JPAODataQueryContext queryContext;
+  private final JPARequestParameterMap requestParameter;
   private final JPAServiceDocument sd;
 
   public JPAJavaFunctionOperator(final JPAVisitor jpaVisitor, final UriResourceFunction resource,
@@ -28,6 +30,7 @@ public final class JPAJavaFunctionOperator implements JPAExpression {
 
     super();
     this.queryContext = new ODataJPAQueryContext(jpaVisitor);
+    this.requestParameter = jpaVisitor.getRequestParameter();
     this.sd = jpaVisitor.getSd();
     this.resource = resource;
     this.jpaFunction = jpaFunction;
@@ -36,7 +39,7 @@ public final class JPAJavaFunctionOperator implements JPAExpression {
   @SuppressWarnings("unchecked")
   @Override
   public Expression<Boolean> get() throws ODataApplicationException {
-    return (Expression<Boolean>) new JPAJavaFunctionProcessor(sd, resource, jpaFunction, queryContext).process();
+    return (Expression<Boolean>) new JPAJavaFunctionProcessor(sd, resource, jpaFunction, queryContext, requestParameter).process();
   }
 
   @Override

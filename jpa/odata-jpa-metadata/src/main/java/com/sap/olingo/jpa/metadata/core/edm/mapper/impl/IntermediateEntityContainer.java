@@ -86,7 +86,7 @@ final class IntermediateEntityContainer extends IntermediateModelElement impleme
   @Override
   protected synchronized void lazyBuildEdmItem() throws ODataJPAModelException {
     if (edmContainer == null) {
-      postProcessor.processEntityContainer(this);
+      getPostProcessor().processEntityContainer(this);
       edmContainer = new CsdlEntityContainer();
       edmContainer.setName(getExternalName());
       edmContainer.setEntitySets(buildEntitySets());

@@ -21,7 +21,7 @@ import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPACollectionAttribute;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAPath;
 import com.sap.olingo.jpa.processor.core.api.JPAODataRequestContextAccess;
 import com.sap.olingo.jpa.processor.core.exception.ODataJPAQueryException;
-import com.sap.olingo.jpa.processor.core.properties.JPAProcessorAttribute;
+import com.sap.olingo.jpa.processor.core.properties.JPAProcessorCountAttribute;
 
 public class JPAJoinQuery extends JPAAbstractRootJoinQuery implements JPAQuery {
 
@@ -80,8 +80,17 @@ public class JPAJoinQuery extends JPAAbstractRootJoinQuery implements JPAQuery {
       for (final var path : calculated) {
         calculatedProperty(path, target).ifPresent(expression -> selections.add(expression.alias(path.getAlias())));
       }
-      cq.multiselect(selections)
-          .distinct(determineDistinct());
+      final boolean groupByOrder = orderByAttributes.stream().anyMatch(JPAProcessorCountAttribute.class::isInstance);
+      final boolean distinct = determineDistinct() && !groupByOrder;
+      final var ordering = createOrderByBuilder().createOrderByList(joinTables, orderByAttributes, lastInfo.getUriInfo());
+      if (distinct) {
+        for (final var order : ordering) {
+          final var expression = order.getExpression();
+          if (!selections.contains(expression))
+            selections.add(expression);
+        }
+      }
+      cq.multiselect(selections).distinct(distinct);
 
       final var whereClause = createWhere();
       if (window != null) {
@@ -91,9 +100,9 @@ public class JPAJoinQuery extends JPAAbstractRootJoinQuery implements JPAQuery {
         cq.where(whereClause);
       }
 
-      cq.orderBy(createOrderByBuilder().createOrderByList(joinTables, orderByAttributes, lastInfo.getUriInfo()));
+      cq.orderBy(ordering);
 
-      if (orderByAttributes.stream().anyMatch(JPAProcessorAttribute::requiresJoin)) {
+      if (groupByOrder) {
         cq.groupBy(createGroupBy(joinTables, root, selectionPath.joinedPersistent(), orderByAttributes));
       }
 

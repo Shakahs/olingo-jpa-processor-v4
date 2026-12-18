@@ -22,6 +22,11 @@ import org.apache.olingo.commons.api.edm.provider.CsdlEntityType;
  *
  */
 public interface JPAEdmNameBuilder {
+  /** A discriminator fixed by the persistence mapping is constant within the set. */
+  default boolean isFixedDiscriminator(final Attribute<?, ?> attribute) {
+    return false;
+  }
+
   default boolean isFormulaJoin(final Attribute<?, ?> association) {
     return false;
   }

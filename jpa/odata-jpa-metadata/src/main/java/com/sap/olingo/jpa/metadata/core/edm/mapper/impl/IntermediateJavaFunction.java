@@ -129,6 +129,9 @@ class IntermediateJavaFunction extends IntermediateFunction implements JPAJavaFu
       final CsdlParameter parameter = new CsdlParameter();
       parameter.setName(jpaParameter.getName());
       parameter.setType(jpaParameter.getTypeFQN());
+      final EdmParameter definition = javaFunction.getParameters()[i].getAnnotation(EdmParameter.class);
+      parameter.setNullable(definition.isNullable());
+      parameter.setCollection(definition.isCollection());
       parameter.setPrecision(nullIfNotSet(jpaParameter.getPrecision()));
       parameter.setScale(nullIfNotSet(jpaParameter.getScale()));
       parameter.setMaxLength(nullIfNotSet(jpaParameter.getMaxLength()));
@@ -199,6 +202,8 @@ class IntermediateJavaFunction extends IntermediateFunction implements JPAJavaFu
   @Override
   protected FullQualifiedName determineParameterType(final Class<?> type,
       final EdmParameter definedParameter) throws ODataJPAModelException {
+    if (!definedParameter.typeName().isEmpty())
+      return new FullQualifiedName(definedParameter.typeName());
     final EdmPrimitiveTypeKind edmType = JPATypeConverter.convertToEdmSimpleType(type);
     if (edmType != null)
       return edmType.getFullQualifiedName();

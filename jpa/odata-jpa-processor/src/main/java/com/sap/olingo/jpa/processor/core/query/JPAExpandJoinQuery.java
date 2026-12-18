@@ -149,9 +149,8 @@ public final class JPAExpandJoinQuery extends JPAAbstractExpandJoinQuery impleme
 
     final List<Selection<?>> selections = new ArrayList<>(super.createSelectClause(joinTables, jpaPathList, target,
         groups));
-    if (association.hasJoinTable()) {
-      // For associations with JoinTable the join columns, linking columns to the parent, need to be added
-      selections.addAll(createAdditionSelectionForJoinTable(association));
+    if (association.usesParentExpansionKey()) {
+      selections.addAll(createParentKeySelection(association));
     }
     return selections;
   }

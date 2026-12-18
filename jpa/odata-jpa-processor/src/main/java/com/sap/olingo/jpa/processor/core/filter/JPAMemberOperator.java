@@ -58,8 +58,15 @@ public class JPAMemberOperator implements JPAOperator {
 
   @Override
   public jakarta.persistence.criteria.Expression<?> get() throws ODataApplicationException {
-    if (calculation != null) return calculation;
-    return attributePath == null ? null : determineCriteriaPath(attributePath);
+    final var expression = calculation != null ? calculation
+        : attributePath == null ? null : determineCriteriaPath(attributePath);
+    final var type = member.getType() instanceof org.apache.olingo.commons.api.edm.EdmTypeDefinition definition
+        ? definition.getUnderlyingType() : member.getType();
+    if (expression != null && expression.getJavaType() == java.time.LocalDateTime.class && type != null
+        && org.apache.olingo.commons.api.edm.EdmPrimitiveTypeKind.Date.getFullQualifiedName().equals(type.getFullQualifiedName())) {
+      return ((org.hibernate.query.criteria.JpaExpression<?>) expression).cast(java.time.LocalDate.class);
+    }
+    return expression;
   }
 
   public Member getMember() {

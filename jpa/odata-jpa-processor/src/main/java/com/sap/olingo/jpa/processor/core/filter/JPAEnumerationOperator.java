@@ -2,6 +2,7 @@ package com.sap.olingo.jpa.processor.core.filter;
 
 import java.util.List;
 
+import org.apache.olingo.commons.api.edm.EdmEnumType;
 import org.apache.olingo.commons.api.http.HttpStatusCode;
 import org.apache.olingo.server.api.ODataApplicationException;
 
@@ -11,13 +12,27 @@ import com.sap.olingo.jpa.processor.core.exception.ODataJPAFilterException;
 
 public final class JPAEnumerationOperator implements JPAEnumerationBasedOperator {
 
+  /** Resolves a model enum member stored as a textual value by the persistence model. */
+  @FunctionalInterface
+  public interface TextValueResolver {
+    String resolve(EdmEnumType type, String member);
+  }
+
   private final JPAEnumerationAttribute jpaAttribute;
   private final List<String> value;
+  private final String textValue;
 
   JPAEnumerationOperator(JPAEnumerationAttribute jpaEnumerationAttribute, List<String> enumValues) {
     super();
     this.jpaAttribute = jpaEnumerationAttribute;
     this.value = enumValues;
+    this.textValue = null;
+  }
+
+  JPAEnumerationOperator(String textValue, List<String> enumValues) {
+    this.jpaAttribute = null;
+    this.value = enumValues;
+    this.textValue = textValue;
   }
 
   /**
@@ -30,6 +45,7 @@ public final class JPAEnumerationOperator implements JPAEnumerationBasedOperator
    */
   @Override
   public Object get() throws ODataApplicationException {
+    if (jpaAttribute == null) return textValue;
     try {
       return jpaAttribute.convert(value);
     } catch (ODataJPAModelException e) {
@@ -49,6 +65,9 @@ public final class JPAEnumerationOperator implements JPAEnumerationBasedOperator
    */
   @Override
   public Number getValue() throws ODataJPAFilterException {
+    if (jpaAttribute == null)
+      throw new ODataJPAFilterException(ODataJPAFilterException.MessageKeys.NOT_SUPPORTED_FILTER,
+          HttpStatusCode.NOT_IMPLEMENTED, "Numeric operation on a textual enum");
     try {
       return jpaAttribute.valueOf(value);
     } catch (ODataJPAModelException e) {

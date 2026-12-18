@@ -92,8 +92,8 @@ public final class JPAExpandJoinCountQuery extends JPAAbstractExpandJoinQuery im
   }
 
   private List<Selection<?>> createSelectClause(final From<?, ?> from) throws ODataApplicationException {
-    if (association.hasJoinTable()) {
-      return createAdditionSelectionForJoinTable(association);
+    if (association.usesParentExpansionKey()) {
+      return createParentKeySelection(association);
     } else {
       return buildExpandJoinPath(from);
     }

@@ -199,7 +199,7 @@ class IntermediateSimpleProperty extends IntermediateProperty {
 
   private Boolean isIdAttribute() {
     isKey = jpaAttribute instanceof final SingularAttribute<?, ?> singular
-        && singular.isId();
+        && singular.isId() && !nameBuilder.isFixedDiscriminator(singular);
     return isKey;
   }
 }

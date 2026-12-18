@@ -84,6 +84,10 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
     return jpaComplier.getParent().getQuery();
   }
 
+  com.sap.olingo.jpa.metadata.api.JPARequestParameterMap getRequestParameter() {
+    return jpaComplier.getParent().getRequestParameter();
+  }
+
   @Override
   public JPAOperator visitAlias(final String aliasName) throws ExpressionVisitException, ODataApplicationException {
 
@@ -144,8 +148,15 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
     try (JPARuntimeMeasurement measurement = debugger.newMeasurement(this, "visitEnum")) {
       final JPAEnumerationAttribute jpaEnumerationAttribute = this.jpaComplier.getSd().getEnumType(type);
       try {
-        if (jpaEnumerationAttribute == null)
+        if (jpaEnumerationAttribute == null) {
+          if (!type.isFlags() && enumValues.size() == 1 && type.getMember(enumValues.get(0)) != null
+              && getRequestParameter().get(JPAEnumerationOperator.TextValueResolver.class.getName())
+                  instanceof JPAEnumerationOperator.TextValueResolver resolver) {
+            final String storedValue = resolver.resolve(type, enumValues.get(0));
+            if (storedValue != null) return new JPAEnumerationOperator(storedValue, enumValues);
+          }
           throw new IllegalArgumentException(type.getFullQualifiedName().getFullQualifiedNameAsString() + " unknown");
+        }
         if (!jpaEnumerationAttribute.isFlags() && enumValues.size() > 1)
           throw new ODataJPAFilterException(NOT_SUPPORTED_FILTER, NOT_IMPLEMENTED,
               "Collection of Enumerations if not flags");
@@ -185,6 +196,7 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
     try (JPARuntimeMeasurement measurement = debugger.newMeasurement(this, "visitMember")) {
       final var function = getFilterFunction(member.getResourcePath());
       if (function != null) {
+        jpaComplier.getParent().requireOperationPermissions(function.getFunction());
         final JPAFunction implementation = jpaComplier.getSd().getFunction(function.getFunction());
         if (implementation instanceof final JPADataBaseFunction databaseFunction) {
           return new JPADBFunctionOperator(this, function.getParameters(), databaseFunction);
@@ -220,6 +232,11 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
 
     try (JPARuntimeMeasurement measurement = debugger.newMeasurement(this, "visitMethodCall")) {
       if (!parameters.isEmpty()) {
+        if (parameters.get(0) instanceof JPANavigationOperation navigation &&
+            (parameters.size() == 1 || parameters.size() == 2 && parameters.get(1) instanceof JPALiteralOperator)) {
+          return new JPANavigationOperation(jpaComplier, methodCall, navigation,
+              parameters.size() == 2 ? (JPALiteralOperator) parameters.get(1) : null);
+        }
         if (parameters.get(0) instanceof JPANavigationOperation ||
             (parameters.size() == 2 && parameters.get(1) instanceof JPANavigationOperation))
           throw new ODataJPAFilterException(NOT_SUPPORTED_FILTER, NOT_IMPLEMENTED,

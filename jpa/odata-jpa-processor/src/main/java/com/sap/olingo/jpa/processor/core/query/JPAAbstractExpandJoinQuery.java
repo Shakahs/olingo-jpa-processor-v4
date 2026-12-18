@@ -61,12 +61,12 @@ abstract class JPAAbstractExpandJoinQuery extends JPAAbstractExpandQuery {
     }
   }
 
-  List<Selection<?>> createAdditionSelectionForJoinTable(final JPAAssociationPath association)
+  List<Selection<?>> createParentKeySelection(final JPAAssociationPath association)
       throws ODataJPAQueryException {
     final List<Selection<?>> selections = new ArrayList<>();
     final From<?, ?> parent = determineParentFrom(); // e.g. JoinSource
     try {
-      for (final JPAPath p : association.getLeftColumnsList()) {
+      for (final JPAPath p : association.getParentExpansionKey()) {
         final Path<?> selection = ExpressionUtility.convertToCriteriaPath(parent, p.getPath());
         // If source and target of an association use the same name for their key we get conflicts with the alias.
         // Therefore it is necessary to unify them.

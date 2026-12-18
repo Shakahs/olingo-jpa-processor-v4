@@ -52,6 +52,11 @@ public @interface EdmFunction {
      * unbound function, no out-bound parameter is set.
      */
     Class<?> type() default Object.class;
+
+    /**
+     * Qualified CSDL type for a value represented directly by Olingo rather than a JPA managed type.
+     */
+    String typeName() default "";
   }
 
   /**

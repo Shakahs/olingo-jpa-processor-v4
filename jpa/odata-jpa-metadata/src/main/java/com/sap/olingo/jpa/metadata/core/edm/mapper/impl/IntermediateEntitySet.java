@@ -66,12 +66,13 @@ final class IntermediateEntitySet extends IntermediateTopLevelEntity implements 
   protected synchronized void lazyBuildEdmItem() throws ODataJPAModelException {
     if (edmEntitySet == null) {
       retrieveAnnotations(this, Applicability.ENTITY_SET);
-      postProcessor.processEntitySet(this);
+      getPostProcessor().processEntitySet(this);
       edmEntitySet = new CsdlEntitySet();
 
       final var edmEt = determineEdmType();
       edmEntitySet.setName(getExternalName());
-      edmEntitySet.setType(buildFQN(edmEt.getName()));
+      edmEntitySet.setType(new org.apache.olingo.commons.api.edm.FullQualifiedName(
+          nameBuilder.getEntityNamespace(edmEt.getName()), edmEt.getName()));
 
       // Create navigation Property Binding
       // V4: An entity set or a singleton SHOULD contain an edm:NavigationPropertyBinding element for each navigation

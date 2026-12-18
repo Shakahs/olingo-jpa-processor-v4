@@ -87,6 +87,17 @@ public final class JPANavigationNullQuery extends JPANavigationSubQuery implemen
   private <T> void createSubQueryNull(final Subquery<T> query)
       throws ODataApplicationException {
 
+    if (association.getLeaf().isFormulaJoin()) {
+      try {
+        createSelectClauseJoin(query, queryRoot, jpaEntity.getKeyPath(), false);
+      } catch (final ODataJPAModelException e) {
+        throw new ODataJPAQueryException(e, HttpStatusCode.INTERNAL_SERVER_ERROR);
+      }
+      query.where(addWhereClause(cb.equal(from.get(association.getLeaf().getInternalName()), queryRoot),
+          createProtectionWhereForEntityType(claimsProvider, jpaEntity, queryRoot)));
+      return;
+    }
+
     createSelectClauseJoin(query, queryRoot, determineAggregationRightColumns(), false);
     Expression<Boolean> whereCondition =
         createWhereByAssociation(from, queryRoot, determineJoinColumns());

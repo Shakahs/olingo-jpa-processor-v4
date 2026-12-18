@@ -86,10 +86,9 @@ class IntermediateServiceDocument implements JPAServiceDocument {
       final List<AnnotationProvider> annotationProvider, final boolean wrapperAvailable) throws ODataJPAModelException {
 
     final var post = postProcessor != null ? postProcessor : new DefaultEdmPostProcessor();
-    IntermediateModelElement.setPostProcessor(post);
     this.wrapperAvailable = wrapperAvailable;
     reflections = createReflections(packageName);
-    this.annotationInfo = new IntermediateAnnotationInformation(annotationProvider);
+    this.annotationInfo = new IntermediateAnnotationInformation(annotationProvider, new IntermediateReferences(), post);
     post.provideReferences(annotationInfo.asReferenceList());
     addReferencesFromAnnotationProvider(annotationProvider);
     this.nameBuilder = nameBuilder;

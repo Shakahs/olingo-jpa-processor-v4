@@ -24,11 +24,19 @@ import org.apache.olingo.commons.api.ex.ODataException;
  */
 // [impl -> dsn~enforce-odata-record-and-property-access~1]
 public final class JPAUserVisibleCsdlEdmProvider extends ClientCsdlEdmProvider {
+  private final List<CsdlSchema> publishedSchemas;
   private final List<JPAEdmProvider> visible;
 
-  public JPAUserVisibleCsdlEdmProvider(Map<String, CsdlSchema> contract, List<JPAEdmProvider> visible) {
-    super(contract);
+  public JPAUserVisibleCsdlEdmProvider(Map<String, CsdlSchema> lookupSchemas, List<CsdlSchema> publishedSchemas,
+      List<JPAEdmProvider> visible) {
+    super(lookupSchemas);
+    this.publishedSchemas = List.copyOf(publishedSchemas);
     this.visible = List.copyOf(visible);
+  }
+
+  @Override
+  public List<CsdlSchema> getSchemas() {
+    return publishedSchemas;
   }
 
   @Override

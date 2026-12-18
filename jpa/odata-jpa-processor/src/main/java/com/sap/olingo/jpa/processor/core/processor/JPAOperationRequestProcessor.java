@@ -10,6 +10,7 @@ import java.util.List;
 
 import org.apache.olingo.commons.api.data.Annotatable;
 import org.apache.olingo.commons.api.data.ComplexValue;
+import org.apache.olingo.commons.api.data.EntityCollection;
 import org.apache.olingo.commons.api.data.Property;
 import org.apache.olingo.commons.api.data.ValueType;
 import org.apache.olingo.commons.api.edm.EdmComplexType;
@@ -22,11 +23,13 @@ import org.apache.olingo.server.api.OData;
 import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.ODataRequest;
 import org.apache.olingo.server.api.ODataResponse;
+import org.apache.olingo.server.api.ServiceMetadata;
 import org.apache.olingo.server.api.serializer.SerializerException;
 import org.apache.olingo.server.api.serializer.SerializerResult;
 import org.apache.olingo.server.api.uri.UriHelper;
 
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAJavaOperation;
+import com.sap.olingo.jpa.metadata.api.JPAOperationEntityWriter;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAOperation;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.exception.ODataJPAModelException;
 import com.sap.olingo.jpa.processor.core.api.JPAODataRequestContextAccess;
@@ -45,6 +48,31 @@ abstract class JPAOperationRequestProcessor extends JPAAbstractRequestProcessor 
   JPAOperationRequestProcessor(final OData odata, final JPAODataRequestContextAccess requestContext)
       throws ODataException {
     super(odata, requestContext);
+  }
+
+  protected void registerOperationEntityWriter(final ServiceMetadata metadata) {
+    if (metadata != null) {
+      requestContext.getRequestParameter().put(JPAOperationEntityWriter.class.getName(),
+          (JPAOperationEntityWriter) (type, records) -> writeOperationEntities(metadata, type, records));
+    }
+  }
+
+  private EntityCollection writeOperationEntities(final ServiceMetadata metadata, final Class<?> type,
+      final List<?> records) throws ODataApplicationException {
+    try {
+      final var jpaType = sd.getEntity(type);
+      final var edmType = jpaType == null ? null : metadata.getEdm().getEntityType(jpaType.getExternalFQN());
+      if (edmType == null)
+        throw new ODataJPAProcessorException(ODataJPAProcessorException.MessageKeys.QUERY_RESULT_CONV_ERROR,
+            HttpStatusCode.FORBIDDEN, type.getName());
+      final var converter = new JPAEntityResultConverter(odata.createUriHelper(), sd, records, edmType,
+          requestContext.getEtagHelper());
+      converter.setGroups(requestContext.getGroupsProvider().map(group -> group.getGroups()).orElseGet(List::of));
+      return (EntityCollection) converter.getResult();
+    } catch (SerializerException | ODataJPAModelException | URISyntaxException e) {
+      throw new ODataJPAProcessorException(ODataJPAProcessorException.MessageKeys.QUERY_RESULT_CONV_ERROR,
+          HttpStatusCode.INTERNAL_SERVER_ERROR, e);
+    }
   }
 
   protected Annotatable convertResult(final Object result, final EdmType returnType,
@@ -70,6 +98,8 @@ abstract class JPAOperationRequestProcessor extends JPAAbstractRequestProcessor 
         } else if (result == null) {
           return null;
         }
+        if (result instanceof final ComplexValue value)
+          return new Property(value.getTypeName(), RESULT, ValueType.COMPLEX, value);
         return new Property(null, RESULT, ValueType.COMPLEX, createComplexValue((EdmComplexType) returnType,
             result));
       default:
@@ -118,8 +148,9 @@ abstract class JPAOperationRequestProcessor extends JPAAbstractRequestProcessor 
     else
       resultList.add(result);
     try {
-      return new JPAEntityResultConverter(createUriHelper, sd, resultList, returnType, requestContext.getEtagHelper())
-          .getResult();
+      var converter = new JPAEntityResultConverter(createUriHelper, sd, resultList, returnType, requestContext.getEtagHelper());
+      converter.setGroups(requestContext.getGroupsProvider().map(group -> group.getGroups()).orElseGet(List::of));
+      return converter.getResult();
     } catch (SerializerException | ODataJPAModelException | URISyntaxException e) {
       throw new ODataJPAProcessorException(ODataJPAProcessorException.MessageKeys.QUERY_RESULT_CONV_ERROR,
           HttpStatusCode.INTERNAL_SERVER_ERROR, e);
@@ -130,9 +161,7 @@ abstract class JPAOperationRequestProcessor extends JPAAbstractRequestProcessor 
       final ContentType responseFormat, final Annotatable result, final ODataRequest request)
       throws ODataJPASerializerException, SerializerException {
 
-    if (result != null
-        && !(result instanceof final JPAEntityCollectionExtension collection
-            && collection.getEntities().isEmpty())) {
+    if (result != null) {
       final JPAEntityCollectionExtension collection = result instanceof final JPAEntityCollectionExtension // NOSONAR
       j
           ? j

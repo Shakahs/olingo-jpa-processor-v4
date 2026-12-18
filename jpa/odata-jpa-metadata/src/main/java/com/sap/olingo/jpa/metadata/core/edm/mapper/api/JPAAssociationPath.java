@@ -35,6 +35,16 @@ public interface JPAAssociationPath extends ODataNavigationPath {
    */
   List<JPAPath> getLeftColumnsList() throws ODataJPAModelException;
 
+  /** A Hibernate formula has no column pairs. Project the parent identity alongside the joined row. */
+  default List<JPAPath> getParentExpansionKey() throws ODataJPAModelException {
+    return getLeaf().isFormulaJoin() && getSourceType() instanceof JPAEntityType parent
+        ? parent.getKeyPath() : getLeftColumnsList();
+  }
+
+  default boolean usesParentExpansionKey() {
+    return hasJoinTable() || getLeaf().isFormulaJoin();
+  }
+
   @CheckForNull
   JPAAssociationAttribute getPartner();
 

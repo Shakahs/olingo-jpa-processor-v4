@@ -63,7 +63,7 @@ public class IntermediateOperationHelper {
             javaOperation.getDeclaringClass().getName(), p.getName(), p.getType().getName());
       if (p.getType().isAssignableFrom(JPAODataQueryContext.class))
         queryContextFound = true;
-      else
+      else if (!p.getType().equals(JPARequestParameterMap.class))
         otherFound = true;
     }
     if (queryContextFound && otherFound)
@@ -84,6 +84,8 @@ public class IntermediateOperationHelper {
   static FullQualifiedName determineReturnType(final ReturnType definedReturnType, final Class<?> declaredReturnType,
       final IntermediateSchema schema, final String operationName) throws ODataJPAModelException {
 
+    if (!definedReturnType.typeName().isEmpty())
+      return new FullQualifiedName(definedReturnType.typeName());
     final IntermediateStructuredType<?> structuredType = schema.getStructuredType(declaredReturnType);
     if (structuredType != null)
       return structuredType.getExternalFQN();

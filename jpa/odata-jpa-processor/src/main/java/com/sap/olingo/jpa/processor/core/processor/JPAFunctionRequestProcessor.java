@@ -12,6 +12,7 @@ import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.ODataLibraryException;
 import org.apache.olingo.server.api.ODataRequest;
 import org.apache.olingo.server.api.ODataResponse;
+import org.apache.olingo.server.api.ServiceMetadata;
 import org.apache.olingo.server.api.uri.UriResourceFunction;
 
 import com.sap.olingo.jpa.metadata.core.edm.annotation.EdmFunctionType;
@@ -44,13 +45,16 @@ public final class JPAFunctionRequestProcessor extends JPAOperationRequestProces
 
     final UriResourceFunction uriResourceFunction =
         (UriResourceFunction) uriInfo.getUriResourceParts().get(uriInfo.getUriResourceParts().size() - 1);
+    JPAOperationAuthorization.requirePermissions(uriResourceFunction.getFunction(), requestContext);
     final JPAFunction jpaFunction = sd.getFunction(uriResourceFunction.getFunction());
     if (jpaFunction == null)
       throw new ODataJPAProcessorException(FUNCTION_UNKNOWN, HttpStatusCode.BAD_REQUEST, uriResourceFunction
           .getFunction().getName());
     Object result = null;
     if (jpaFunction.getFunctionType() == EdmFunctionType.JavaClass) {
-      result = new JPAJavaFunctionProcessor(sd, uriResourceFunction, (JPAJavaFunction) jpaFunction,
+      final var metadata = (ServiceMetadata) requestContext.getRequestParameter().get(ServiceMetadata.class.getName());
+      registerOperationEntityWriter(metadata);
+      result = new JPAJavaFunctionProcessor(uriInfo, metadata, sd, uriResourceFunction, (JPAJavaFunction) jpaFunction,
           em, requestContext.getHeader(), requestContext.getRequestParameter()).process();
     } else if (jpaFunction.getFunctionType() == EdmFunctionType.UserDefinedFunction) {
       result = dbProcessor.executeFunctionQuery(uriInfo.getUriResourceParts(), (JPADataBaseFunction) jpaFunction, em,

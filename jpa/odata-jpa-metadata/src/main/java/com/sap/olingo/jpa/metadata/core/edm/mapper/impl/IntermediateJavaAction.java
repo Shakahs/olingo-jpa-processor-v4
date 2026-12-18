@@ -87,7 +87,7 @@ class IntermediateJavaAction extends IntermediateOperation implements JPAAction 
             definedParameter,
             nameBuilder.buildPropertyName(definedParameter.name()),
             declaredParameter.getName(),
-            types[i],
+            definedParameter.isCollection() || definedParameter.type() != Object.class ? definedParameter.type() : types[i],
             getAnnotationInformation());
         parameterList.add(parameter);
       }
@@ -125,7 +125,11 @@ class IntermediateJavaAction extends IntermediateOperation implements JPAAction 
       final JPAParameter jpaParameter = jpaParameterList.get(i);
       final CsdlParameter parameter = new CsdlParameter();
       parameter.setName(jpaParameter.getName());
-      parameter.setType(determineParameterType(bindingPosition, i, jpaParameter));
+      final EdmParameter definition = javaAction.getParameters()[i].getAnnotation(EdmParameter.class);
+      parameter.setType(definition.typeName().isEmpty() ? determineParameterType(bindingPosition, i, jpaParameter)
+          : new FullQualifiedName(definition.typeName()));
+      parameter.setCollection(definition.isCollection());
+      parameter.setNullable(definition.isNullable());
       parameter.setPrecision(nullIfNotSet(jpaParameter.getPrecision()));
       parameter.setScale(nullIfNotSet(jpaParameter.getScale()));
       parameter.setMaxLength(nullIfNotSet(jpaParameter.getMaxLength()));

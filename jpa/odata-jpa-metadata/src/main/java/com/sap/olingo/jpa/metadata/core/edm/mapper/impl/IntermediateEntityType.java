@@ -661,7 +661,7 @@ final class IntermediateEntityType<T> extends IntermediateStructuredType<T> impl
   private void postProcessingBuildEdmItem() {
 
     determineExtensionQueryProvide();
-    postProcessor.processEntityType(this);
+    getPostProcessor().processEntityType(this);
     retrieveAnnotations(this, Applicability.ENTITY_TYPE);
   }
 

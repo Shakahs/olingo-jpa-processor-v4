@@ -14,7 +14,7 @@ import com.sap.olingo.jpa.metadata.api.JPARequestParameterMap;
 import com.sap.olingo.jpa.processor.core.exception.ODataJPAQueryException;
 import com.sap.olingo.jpa.processor.core.query.JPACountQuery;
 
-class JPADefaultPagingProvider implements JPAODataPagingProvider {
+public class JPADefaultPagingProvider implements JPAODataPagingProvider {
 
   @Override
   public Optional<JPAODataPage> getNextPage(final String skipToken, final OData odata,

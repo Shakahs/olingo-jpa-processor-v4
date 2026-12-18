@@ -46,7 +46,7 @@ final class IntermediateSingleton extends IntermediateTopLevelEntity implements 
   protected synchronized void lazyBuildEdmItem() throws ODataJPAModelException {
     if (edmSingleton == null) {
       retrieveAnnotations(this, Applicability.SINGLETON);
-      postProcessor.processSingleton(this);
+      getPostProcessor().processSingleton(this);
 
       edmSingleton = new CsdlSingleton();
       final var edmEt = ((IntermediateEntityType<?>) getODataEntityType()).getEdmItem();

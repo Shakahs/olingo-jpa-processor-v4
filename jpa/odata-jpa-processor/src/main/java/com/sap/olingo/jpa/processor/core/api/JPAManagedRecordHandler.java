@@ -51,7 +51,11 @@ public final class JPAManagedRecordHandler extends JPAAbstractCUDRequestHandler 
     final List<ODataErrorDetail> details;
 
     RecordError(String code, HttpStatusCode status, List<ODataErrorDetail> details) {
-      super(code, code, status, new String[0]);
+      this(code, code, status, details);
+    }
+
+    RecordError(String code, String message, HttpStatusCode status, List<ODataErrorDetail> details) {
+      super(code, message, status, new String[0]);
       this.details = details;
     }
 
@@ -60,7 +64,8 @@ public final class JPAManagedRecordHandler extends JPAAbstractCUDRequestHandler 
   }
 
   public static ODataJPAProcessException denyWrite() {
-    return new RecordError("AccessForbidden", HttpStatusCode.FORBIDDEN, List.of());
+    return new RecordError("AccessForbidden", "You do not have permission to make this change.",
+        HttpStatusCode.FORBIDDEN, List.of());
   }
 
   private static void requirePermissions(JPARequestEntity request, String[] permissions)

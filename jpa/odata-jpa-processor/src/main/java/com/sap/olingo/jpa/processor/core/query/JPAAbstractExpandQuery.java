@@ -74,7 +74,7 @@ public abstract class JPAAbstractExpandQuery extends JPAAbstractJoinQuery {
   protected String buildConcatenatedKey(final Tuple row, final JPAAssociationPath association)
       throws ODataJPAModelException {
 
-    if (!association.hasJoinTable()) {
+    if (!association.usesParentExpansionKey()) {
       final List<JPAPath> joinColumns = association.getRightColumnsList();
       return joinColumns.stream()
           .map(column -> (row.get(column
@@ -82,7 +82,7 @@ public abstract class JPAAbstractExpandQuery extends JPAAbstractJoinQuery {
                   .toString())
           .collect(joining(JPAPath.PATH_SEPARATOR));
     } else {
-      final List<JPAPath> joinColumns = association.getLeftColumnsList();
+      final List<JPAPath> joinColumns = association.getParentExpansionKey();
       return joinColumns.stream()
           .map(column -> (row.get(association.getAlias() + ALIAS_SEPARATOR + column.getAlias())).toString())
           .collect(joining(JPAPath.PATH_SEPARATOR));
@@ -94,9 +94,9 @@ public abstract class JPAAbstractExpandQuery extends JPAAbstractJoinQuery {
     final List<Order> orders = new ArrayList<>();
 
     try {
-      final List<JPAPath> joinColumns = associationPath.hasJoinTable()
-          ? associationPath.getLeftColumnsList() : associationPath.getRightColumnsList();
-      final From<?, ?> from = associationPath.hasJoinTable() ? determineParentFrom() : target;
+      final List<JPAPath> joinColumns = associationPath.usesParentExpansionKey()
+          ? associationPath.getParentExpansionKey() : associationPath.getRightColumnsList();
+      final From<?, ?> from = associationPath.usesParentExpansionKey() ? determineParentFrom() : target;
 
       for (final JPAPath j : joinColumns) {
         Path<?> jpaProperty = from;

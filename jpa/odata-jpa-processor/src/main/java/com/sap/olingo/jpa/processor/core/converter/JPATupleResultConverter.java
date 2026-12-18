@@ -179,6 +179,8 @@ abstract class JPATupleResultConverter implements JPAResultConverter {
     try {
       for (final JPAAssociationAttribute a : jpaStructuredType.getDeclaredAssociations()) {
         path = jpaConversionTargetEntity.getAssociationPath(buildPath(prefix, a));
+        // A mapped relationship can be omitted from the published EDM.
+        if (path == null) continue;
         final JPAExpandResult child = jpaQueryResult.getChild(path);
         final String linkURI = rootURI + JPAPath.PATH_SEPARATOR + path.getAlias();
         if (child != null) {
@@ -315,7 +317,7 @@ abstract class JPATupleResultConverter implements JPAResultConverter {
     link.setRel(Constants.NS_NAVIGATION_LINK_REL + link.getTitle());
     link.setType(Constants.ENTITY_NAVIGATION_LINK_TYPE);
     try {
-      final var foreignKey = buildConcatenatedKey(parentRow, association.getLeftColumnsList());
+      final var foreignKey = buildConcatenatedKey(parentRow, association.getParentExpansionKey());
       final List<JPAODataPageExpandInfo> newInfo = new ArrayList<>(expandInfo);
       newInfo.add(new JPAODataPageExpandInfo(association.getAlias(), foreignKey));
       final JPAEntityCollectionExtension expandCollection = ((JPAConvertibleResult) child).getEntityCollection(

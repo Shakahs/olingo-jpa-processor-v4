@@ -63,7 +63,8 @@ public final class JPASerializeComplex implements JPAOperationSerializer {
 
     try {
       final ContextURL contextUrl = ContextURL.with().serviceRoot(buildServiceRoot(request, serviceContext)).build();
-      final ComplexSerializerOptions options = ComplexSerializerOptions.with().contextURL(contextUrl).build();
+      final ComplexSerializerOptions options = ComplexSerializerOptions.with().contextURL(contextUrl)
+          .select(uriInfo.getSelectOption()).expand(uriInfo.getExpandOption()).build();
       return serializer.complex(serviceMetadata, (EdmComplexType) complexType, (Property) result, options);
     } catch (final URISyntaxException e) {
       throw new ODataJPASerializerException(e, HttpStatusCode.BAD_REQUEST);

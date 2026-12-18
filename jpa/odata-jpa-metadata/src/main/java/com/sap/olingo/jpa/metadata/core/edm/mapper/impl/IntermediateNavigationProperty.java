@@ -463,7 +463,7 @@ final class IntermediateNavigationProperty<S> extends IntermediateModelElement i
       throw new ODataJPAModelException(ODataJPAModelException.MessageKeys.NAVI_PROPERTY_NOT_FOUND,
           jpaAttribute.getName(), sourceType.internalName);
 
-    postProcessor.processNavigationProperty(this, jpaAttribute.getDeclaringType().getJavaType()
+    getPostProcessor().processNavigationProperty(this, jpaAttribute.getDeclaringType().getJavaType()
         .getCanonicalName());
     // Process annotations after post processing, as external name could have been
     // changed

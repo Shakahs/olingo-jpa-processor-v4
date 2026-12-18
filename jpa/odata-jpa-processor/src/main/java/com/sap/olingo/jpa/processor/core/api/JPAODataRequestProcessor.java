@@ -12,6 +12,11 @@ import org.apache.olingo.server.api.ODataLibraryException;
 import org.apache.olingo.server.api.ODataRequest;
 import org.apache.olingo.server.api.ODataResponse;
 import org.apache.olingo.server.api.ServiceMetadata;
+import org.apache.olingo.server.api.processor.ActionComplexCollectionProcessor;
+import org.apache.olingo.server.api.processor.ActionComplexProcessor;
+import org.apache.olingo.server.api.processor.ActionEntityCollectionProcessor;
+import org.apache.olingo.server.api.processor.ActionEntityProcessor;
+import org.apache.olingo.server.api.processor.ActionPrimitiveCollectionProcessor;
 import org.apache.olingo.server.api.processor.ActionPrimitiveProcessor;
 import org.apache.olingo.server.api.processor.ActionVoidProcessor;
 import org.apache.olingo.server.api.processor.ComplexCollectionProcessor;
@@ -34,7 +39,9 @@ import com.sap.olingo.jpa.processor.core.processor.JPARequestProcessor;
 public final class JPAODataRequestProcessor
     implements PrimitiveValueProcessor, PrimitiveCollectionProcessor, ComplexProcessor, ComplexCollectionProcessor,
     CountEntityCollectionProcessor, EntityProcessor, MediaEntityProcessor, ActionPrimitiveProcessor,
-    ActionVoidProcessor, CountComplexCollectionProcessor, CountPrimitiveCollectionProcessor {
+    ActionPrimitiveCollectionProcessor, ActionComplexProcessor, ActionComplexCollectionProcessor,
+    ActionEntityProcessor, ActionEntityCollectionProcessor, ActionVoidProcessor,
+    CountComplexCollectionProcessor, CountPrimitiveCollectionProcessor {
 
   private final JPAODataSessionContextAccess sessionContext;
   private final JPAODataRequestContextAccess requestContext;
@@ -405,7 +412,12 @@ public final class JPAODataRequestProcessor
   public void processActionPrimitive(final ODataRequest request, final ODataResponse response, final UriInfo uriInfo,
       final ContentType requestFormat, final ContentType responseFormat)
       throws ODataApplicationException, ODataLibraryException {
+    performAction(request, response, uriInfo, requestFormat, responseFormat);
+  }
 
+  private void performAction(final ODataRequest request, final ODataResponse response, final UriInfo uriInfo,
+      final ContentType requestFormat, final ContentType responseFormat)
+      throws ODataApplicationException, ODataLibraryException {
     try {
       final JPAActionRequestProcessor processor = this.factory.createActionProcessor(uriInfo, responseFormat, request
           .getAllHeaders(), requestContext);
@@ -419,19 +431,44 @@ public final class JPAODataRequestProcessor
   }
 
   @Override
+  public void processActionPrimitiveCollection(final ODataRequest request, final ODataResponse response,
+      final UriInfo uriInfo, final ContentType requestFormat, final ContentType responseFormat)
+      throws ODataApplicationException, ODataLibraryException {
+    performAction(request, response, uriInfo, requestFormat, responseFormat);
+  }
+
+  @Override
+  public void processActionComplex(final ODataRequest request, final ODataResponse response, final UriInfo uriInfo,
+      final ContentType requestFormat, final ContentType responseFormat)
+      throws ODataApplicationException, ODataLibraryException {
+    performAction(request, response, uriInfo, requestFormat, responseFormat);
+  }
+
+  @Override
+  public void processActionComplexCollection(final ODataRequest request, final ODataResponse response,
+      final UriInfo uriInfo, final ContentType requestFormat, final ContentType responseFormat)
+      throws ODataApplicationException, ODataLibraryException {
+    performAction(request, response, uriInfo, requestFormat, responseFormat);
+  }
+
+  @Override
+  public void processActionEntity(final ODataRequest request, final ODataResponse response, final UriInfo uriInfo,
+      final ContentType requestFormat, final ContentType responseFormat)
+      throws ODataApplicationException, ODataLibraryException {
+    performAction(request, response, uriInfo, requestFormat, responseFormat);
+  }
+
+  @Override
+  public void processActionEntityCollection(final ODataRequest request, final ODataResponse response,
+      final UriInfo uriInfo, final ContentType requestFormat, final ContentType responseFormat)
+      throws ODataApplicationException, ODataLibraryException {
+    performAction(request, response, uriInfo, requestFormat, responseFormat);
+  }
+
+  @Override
   public void processActionVoid(final ODataRequest request, final ODataResponse response, final UriInfo uriInfo,
       final ContentType requestFormat) throws ODataApplicationException, ODataLibraryException {
-    try {
-      final JPAActionRequestProcessor processor = this.factory.createActionProcessor(uriInfo, null, request
-          .getAllHeaders(), requestContext);
-      processor.performAction(request, response, requestFormat);
-    } catch (ODataApplicationException | ODataLibraryException e) {
-      throw e;
-    } catch (final ODataException e) {
-      throw new ODataApplicationException(e.getLocalizedMessage(),
-          HttpStatusCode.INTERNAL_SERVER_ERROR.getStatusCode(), null, e);
-    }
-
+    performAction(request, response, uriInfo, requestFormat, null);
   }
 
   private void performCountRequest(final ODataRequest request, final ODataResponse response, final UriInfo uriInfo)

@@ -45,6 +45,11 @@ abstract class IntermediateModelElement implements IntermediateModelItemAccess {
     postProcessor = processor;
   }
 
+  protected JPAEdmMetadataPostProcessor getPostProcessor() {
+    final var processor = annotationInformation.getPostProcessor();
+    return processor == null ? postProcessor : processor;
+  }
+
   IntermediateModelElement(final JPAEdmNameBuilder nameBuilder, final String internalName,
       final IntermediateAnnotationInformation annotationInformation) {
     super();

@@ -93,7 +93,7 @@ abstract class IntermediateProperty extends IntermediateModelElement implements 
   private boolean isEnum;
 
   private final Map<String, JPAProtectionInfo> externalProtectedPathNames;
-  private List<String> userGroups;
+  private List<String> userGroups = List.of();
   protected List<String> requiredAttributes;
   private Constructor<? extends EdmTransientPropertyCalculator<?>> transientCalculatorConstructor;
 
@@ -241,7 +241,9 @@ abstract class IntermediateProperty extends IntermediateModelElement implements 
 
   @Override
   public Map<String, Annotation> javaAnnotations(final String packageName) {
-    return findJavaAnnotation(packageName, ((AnnotatedElement) this.jpaAttribute.getJavaMember()));
+    // Hibernate can expose synthetic embeddable attributes without a Java member.
+    return jpaAttribute.getJavaMember() instanceof AnnotatedElement member
+        ? findJavaAnnotation(packageName, member) : Map.of();
   }
 
   protected void buildProperty(final JPAEdmNameBuilder nameBuilder) throws ODataJPAModelException {
@@ -264,7 +266,7 @@ abstract class IntermediateProperty extends IntermediateModelElement implements 
       determineUserGroups();
       checkConsistency();
     }
-    postProcessor.processProperty(this, jpaAttribute.getDeclaringType().getJavaType().getCanonicalName());
+    getPostProcessor().processProperty(this, jpaAttribute.getDeclaringType().getJavaType().getCanonicalName());
     // Process annotations after post processing, as external name it could
     // have been changed
     getAnnotations(edmAnnotations, this.jpaAttribute.getJavaMember(), internalName);

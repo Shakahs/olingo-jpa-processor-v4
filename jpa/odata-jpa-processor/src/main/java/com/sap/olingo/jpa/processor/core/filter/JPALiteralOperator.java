@@ -2,6 +2,8 @@ package com.sap.olingo.jpa.processor.core.filter;
 
 import org.apache.olingo.commons.api.edm.EdmPrimitiveType;
 import org.apache.olingo.commons.api.edm.EdmPrimitiveTypeException;
+import org.apache.olingo.commons.api.edm.EdmPrimitiveTypeKind;
+import org.apache.olingo.commons.api.edm.EdmTypeDefinition;
 import org.apache.olingo.commons.api.http.HttpStatusCode;
 import org.apache.olingo.server.api.OData;
 import org.apache.olingo.server.api.ODataApplicationException;
@@ -51,6 +53,17 @@ public class JPALiteralOperator implements JPAPrimitiveTypeOperator {
    * Converts a literal value into system type of attribute
    */
   public Object get(final JPAAttribute attribute) throws ODataApplicationException {
+    final var type = literal.getType() instanceof EdmTypeDefinition definition
+        ? definition.getUnderlyingType() : literal.getType();
+    if (attribute.getType() == java.time.LocalDateTime.class && type != null
+        && EdmPrimitiveTypeKind.Date.getFullQualifiedName().equals(type.getFullQualifiedName())) {
+      try {
+        return ((EdmPrimitiveType) type).valueOfString(literalText, true, null, null, null, true,
+            java.time.LocalDate.class);
+      } catch (final EdmPrimitiveTypeException e) {
+        throw new ODataJPAFilterException(e, HttpStatusCode.BAD_REQUEST);
+      }
+    }
     return ExpressionUtility.convertValueOnAttribute(odata, attribute, literalText);
   }
 

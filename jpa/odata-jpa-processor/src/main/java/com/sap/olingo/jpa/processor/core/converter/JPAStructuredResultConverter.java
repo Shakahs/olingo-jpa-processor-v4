@@ -40,6 +40,7 @@ public abstract class JPAStructuredResultConverter {
       new HashMap<>();
   protected final List<?> jpaQueryResult;
   protected final JPAStructuredType jpaTopLevelType;
+  private List<String> groups;
 
   protected JPAStructuredResultConverter(final List<?> jpaQueryResult, final JPAStructuredType jpaStructuredType) {
 
@@ -49,6 +50,10 @@ public abstract class JPAStructuredResultConverter {
   }
 
   public abstract Object getResult() throws ODataApplicationException, SerializerException, URISyntaxException;
+
+  public void setGroups(final List<String> groups) {
+    this.groups = List.copyOf(groups);
+  }
 
   protected Map<String, Method> getMethods(final Class<?> clazz) {
     HashMap<String, Method> methods = METHOD_BUFFER.get(clazz.getName());
@@ -61,6 +66,11 @@ public abstract class JPAStructuredResultConverter {
             && Modifier.isPublic(m.getModifiers()))
           methods.put(m.getName(), m);
       }
+      if (clazz.isRecord()) {
+        for (final var component : clazz.getRecordComponents())
+          methods.put(ACCESS_MODIFIER_GET + JPADefaultEdmNameBuilder.firstToUpper(component.getName()),
+              component.getAccessor());
+      }
       METHOD_BUFFER.put(clazz.getName(), methods);
     }
     return methods;
@@ -70,7 +80,9 @@ public abstract class JPAStructuredResultConverter {
       final List<Property> properties, final JPAStructuredType jpaStructuredType) throws ODataJPAQueryException {
 
     List<JPAAttribute> attributeList;
-    final Map<String, Method> methodMap = getMethods(jpaStructuredType.getTypeClass());
+    final var mappedClass = jpaStructuredType.getTypeClass();
+    final Map<String, Method> methodMap = getMethods(row == null || mappedClass.isInstance(row)
+        ? mappedClass : row.getClass());
     try {
       attributeList = jpaStructuredType.getAttributes();
     } catch (final ODataJPAModelException e) {
@@ -81,6 +93,15 @@ public abstract class JPAStructuredResultConverter {
       final String attributeName = attribute.getInternalName();
       if (attribute.isTransient())
         continue;
+      try {
+        if (groups != null && !attribute.isComplex()) {
+          final var path = jpaStructuredType.getPath(attribute.getExternalName());
+          if (path == null || !path.isPartOfGroups(groups))
+            continue;
+        }
+      } catch (ODataJPAModelException e) {
+        throw new ODataJPAQueryException(e, HttpStatusCode.INTERNAL_SERVER_ERROR);
+      }
       final Method getMethod = getGetter(attributeName, methodMap);
       try {
         if (attribute.isCollection()) {
@@ -102,6 +123,8 @@ public abstract class JPAStructuredResultConverter {
       final JPAAttribute attribute, final Method getMethod) throws IllegalAccessException, InvocationTargetException {
     if (row != null) {
       Object odataValue = getMethod.invoke(row);
+      if (odataValue instanceof java.util.Optional<?> optional)
+        odataValue = optional.orElse(null);
       if (attribute.getConverter() != null) {
         final AttributeConverter<T, S> converter = attribute.getConverter();
         odataValue = converter.convertToDatabaseColumn((T) odataValue);

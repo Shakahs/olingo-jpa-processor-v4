@@ -37,6 +37,7 @@ import jakarta.persistence.criteria.Selection;
 import jakarta.persistence.criteria.Subquery;
 
 import org.apache.olingo.commons.api.edm.EdmEntityType;
+import org.apache.olingo.commons.api.edm.EdmOperation;
 import org.apache.olingo.commons.api.ex.ODataException;
 import org.apache.olingo.commons.api.http.HttpStatusCode;
 import org.apache.olingo.server.api.OData;
@@ -70,6 +71,7 @@ import com.sap.olingo.jpa.processor.core.exception.ODataJPAProcessorException;
 import com.sap.olingo.jpa.processor.core.exception.ODataJPAQueryException;
 import com.sap.olingo.jpa.processor.core.filter.JPAFilterComplier;
 import com.sap.olingo.jpa.processor.core.processor.JPAEmptyDebugger;
+import com.sap.olingo.jpa.processor.core.processor.JPAOperationAuthorization;
 import com.sap.olingo.jpa.processor.core.properties.JPAOrderByPropertyFactory;
 import com.sap.olingo.jpa.processor.core.properties.JPAProcessorAttribute;
 
@@ -521,6 +523,14 @@ public abstract class JPAAbstractQuery {
       }
     }
     return allPath;
+  }
+
+  public final com.sap.olingo.jpa.metadata.api.JPARequestParameterMap getRequestParameter() {
+    return getContext().getRequestParameter();
+  }
+
+  public final void requireOperationPermissions(final EdmOperation operation) throws ODataApplicationException {
+    JPAOperationAuthorization.requirePermissions(operation, getContext());
   }
 
   abstract JPAODataRequestContextAccess getContext();

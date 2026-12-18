@@ -10,6 +10,7 @@ import org.apache.olingo.server.api.processor.DefaultProcessor;
 import org.apache.olingo.server.api.processor.ErrorProcessor;
 
 public final class JPADefaultErrorProcessor implements ErrorProcessor {
+  private static final org.apache.commons.logging.Log LOGGER = org.apache.commons.logging.LogFactory.getLog(JPADefaultErrorProcessor.class);
   private final ErrorProcessor defaultProcessor;
 
   JPADefaultErrorProcessor() {
@@ -27,6 +28,8 @@ public final class JPADefaultErrorProcessor implements ErrorProcessor {
   @Override
   public void processError(ODataRequest request, ODataResponse response, ODataServerError serverError,
       ContentType responseFormat) {
+    if (serverError.getStatusCode() >= 500 || serverError.getStatusCode() == 400)
+      LOGGER.warn("OData request error at " + request.getRawODataPath(), serverError.getException());
     if (serverError.getException() instanceof JPAManagedRecordHandler.RecordError error) {
       serverError.setCode(error.getODataErrorCode());
       serverError.setDetails(error.details);

@@ -10,23 +10,34 @@ import org.apache.olingo.server.api.uri.queryoption.expression.ExpressionVisitor
 import org.apache.olingo.server.api.uri.queryoption.expression.Literal;
 import org.apache.olingo.server.api.uri.queryoption.expression.Member;
 import org.apache.olingo.server.api.uri.queryoption.expression.MethodKind;
+import org.apache.olingo.server.api.uri.queryoption.expression.VisitableExpression;
 
 public final class JPAMethodExpression implements JPAVisitableExpression {
   private final MethodKind methodCall;
-  private final Member member;
+  private final VisitableExpression parameter;
+  private final UriInfoResource memberPath;
   private final Literal literal;
 
   public JPAMethodExpression(final Member member, final JPALiteralOperator operand, final MethodKind methodCall) {
     super();
     this.methodCall = methodCall;
-    this.member = member;
+    this.parameter = member;
+    this.memberPath = member.getResourcePath();
+    this.literal = operand != null ? operand.getLiteral() : null;
+  }
+
+  public JPAMethodExpression(final JPAVisitableExpression expression, final JPALiteralOperator operand,
+      final MethodKind methodCall) {
+    this.methodCall = methodCall;
+    this.parameter = expression;
+    this.memberPath = expression.getMember();
     this.literal = operand != null ? operand.getLiteral() : null;
   }
 
   @Override
   public <T> T accept(final ExpressionVisitor<T> visitor) throws ExpressionVisitException, ODataApplicationException {
     final List<T> parameters = new ArrayList<>(2);
-    parameters.add(visitor.visitMember(member));
+    parameters.add(parameter instanceof Member member ? visitor.visitMember(member) : parameter.accept(visitor));
     if (literal != null)
       parameters.add(visitor.visitLiteral(literal));
     return visitor.visitMethodCall(methodCall, parameters);
@@ -34,7 +45,7 @@ public final class JPAMethodExpression implements JPAVisitableExpression {
 
   @Override
   public UriInfoResource getMember() {
-    return member.getResourcePath();
+    return memberPath;
   }
 
   @Override

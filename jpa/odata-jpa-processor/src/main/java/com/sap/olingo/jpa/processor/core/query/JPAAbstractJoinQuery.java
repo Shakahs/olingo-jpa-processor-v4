@@ -386,6 +386,7 @@ public abstract class JPAAbstractJoinQuery extends JPAAbstractQuery {
 
   private void addTransientAttribute(final JPAStructuredType st, final SelectionPathInfo<JPAPath> jpaPathList,
       final JPAPath path) throws ODataJPAModelException, ODataJPAProcessorException {
+    if (!path.isPartOfGroups(groups)) return;
     buildRequiredSelections(st, path, jpaPathList.getRequiredSelections());
     jpaPathList.getTransientSelections().add(path);
   }
@@ -513,7 +514,7 @@ public abstract class JPAAbstractJoinQuery extends JPAAbstractQuery {
       for (final Entry<JPAExpandItem, JPAAssociationPath> item : associationPathList.entrySet()) {
         final JPAAssociationPath associationPath = item.getValue();
         try {
-          for (final JPAPath joinItem : associationPath.getLeftColumnsList()) {
+          for (final JPAPath joinItem : associationPath.getParentExpansionKey()) {
             final int pathIndex = Collections.binarySearch(tmpPathList, joinItem);
             final int insertIndex = Collections.binarySearch(addPathList, joinItem);
             if (pathIndex < 0 && insertIndex < 0)
