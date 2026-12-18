@@ -24,6 +24,10 @@ public interface JPAProtectionInfo {
    */
   String getClaimName();
 
+  default String getAlternativeGroup() {
+    return "";
+  }
+
   /**
    * Returns the maintained wildcard setting.<p>
    * In case wildcards are supported, only for attributes of type string, '*' and '%' representing

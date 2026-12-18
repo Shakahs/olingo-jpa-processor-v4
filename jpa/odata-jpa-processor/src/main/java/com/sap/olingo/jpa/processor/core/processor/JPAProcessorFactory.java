@@ -20,10 +20,12 @@ import org.apache.olingo.server.api.ODataApplicationException;
 import org.apache.olingo.server.api.ServiceMetadata;
 import org.apache.olingo.server.api.uri.UriInfo;
 import org.apache.olingo.server.api.uri.UriResource;
+import org.apache.olingo.server.api.uri.UriResourceEntitySet;
 import org.apache.olingo.server.api.uri.UriResourceKind;
 import org.apache.olingo.server.api.uri.queryoption.SystemQueryOption;
 import org.apache.olingo.server.api.uri.queryoption.SystemQueryOptionKind;
 
+import com.sap.olingo.jpa.metadata.core.edm.annotation.EdmEntityType;
 import com.sap.olingo.jpa.processor.core.api.JPAODataPage;
 import com.sap.olingo.jpa.processor.core.api.JPAODataPathInformation;
 import com.sap.olingo.jpa.processor.core.api.JPAODataRequestContextAccess;
@@ -83,12 +85,14 @@ public final class JPAProcessorFactory {
       final Map<String, List<String>> header, final JPAODataRequestContextAccess context,
       final JPAODataPathInformation pathInformation) throws ODataException {
 
-    final var page = getPage(header, uriInfo, context, pathInformation);
+    final var selected = JPAODataInternalRequestContext.selectPersistenceUnit(context, uriInfo);
+    checkKeyedRead(uriInfo, selected);
+    final var page = getPage(header, uriInfo, selected, pathInformation);
     final var newUriInfo = new JPAUriInfoFactory(page).build();
 
     final JPAODataRequestContextAccess requestContext = new JPAODataInternalRequestContext(newUriInfo, serializerFactory
         .createSerializer(responseFormat, newUriInfo, Optional.ofNullable(header.get(
-            HttpHeader.ODATA_MAX_VERSION))), context, header, pathInformation);
+            HttpHeader.ODATA_MAX_VERSION))), selected, header, pathInformation);
 
     return switch (newUriInfo.getLastResourcePart().getKind()) {
       case count -> new JPACountRequestProcessor(odata, requestContext);
@@ -105,6 +109,22 @@ public final class JPAProcessorFactory {
           HttpStatusCode.NOT_IMPLEMENTED, newUriInfo.getLastResourcePart().getKind().toString());
     };
 
+  }
+
+  private static void checkKeyedRead(final UriInfo uriInfo, final JPAODataRequestContextAccess context)
+      throws ODataException {
+    for (var resource : uriInfo.getUriResourceParts()) {
+      if (!(resource instanceof UriResourceEntitySet set) || set.getKeyPredicates().isEmpty()) continue;
+      var entity = context.getEdmProvider().getServiceDocument().getEntity(set.getType().getFullQualifiedName());
+      if (entity == null) throw new ODataJPAProcessorException(
+          ODataJPAProcessorException.MessageKeys.ENTITY_TYPE_UNKNOWN, HttpStatusCode.NOT_FOUND, set.getSegmentValue());
+      var declaration = entity.getTypeClass().getAnnotation(EdmEntityType.class);
+      if (declaration == null || declaration.readByKey().value().length == 0) continue;
+      var groups = context.getGroupsProvider().map(provider -> provider.getGroups()).orElseGet(List::of);
+      if (Collections.disjoint(groups, List.of(declaration.readByKey().value())))
+        throw new ODataApplicationException("Access denied", HttpStatusCode.FORBIDDEN.getStatusCode(),
+            java.util.Locale.ROOT);
+    }
   }
 
   private void checkFunctionPathSupported(final List<UriResource> resourceParts) throws ODataApplicationException {

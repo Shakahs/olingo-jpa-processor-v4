@@ -30,6 +30,26 @@ public class JPAJoinQuery extends JPAAbstractRootJoinQuery implements JPAQuery {
     super(odata, requestContext);
   }
 
+  private JPAJoinQuery(final OData odata, final JPAODataRequestContextAccess requestContext,
+      final jakarta.persistence.criteria.CriteriaQuery<Tuple> statement) throws ODataException {
+    super(odata, requestContext, statement);
+  }
+
+  /** Apply the collection filter, query restrictions and claims to a caller's tuple projection. */
+  public static jakarta.persistence.criteria.Predicate collectionPredicate(final OData odata,
+      final JPAODataRequestContextAccess context, final jakarta.persistence.criteria.CriteriaQuery<Tuple> statement,
+      final jakarta.persistence.criteria.Root<?> row) throws ODataException {
+    final var query = new JPAJoinQuery(odata, context, statement);
+    query.root = row;
+    try {
+      query.createFromClause(List.of(), List.of(), statement, query.lastInfo);
+    } catch (final JPANoSelectionException e) {
+      throw new ODataJPAQueryException(e, org.apache.olingo.commons.api.http.HttpStatusCode.BAD_REQUEST);
+    }
+    final var restriction = query.createWhere();
+    return restriction == null ? query.cb.conjunction() : query.cb.isTrue(restriction);
+  }
+
   @Override
   public JPAConvertibleResult execute() throws ODataApplicationException {
     return execute(null);
@@ -45,7 +65,22 @@ public class JPAJoinQuery extends JPAAbstractRootJoinQuery implements JPAQuery {
       final var joinTables = createFromClause(orderByAttributes, selectionPath.joinedPersistent(), cq,
           lastInfo);
 
-      cq.multiselect(createSelectClause(joinTables, selectionPath.joinedPersistent(), target, groups))
+      final var selections = createSelectClause(joinTables, selectionPath.joinedPersistent(), target, groups);
+      final var calculated = new java.util.HashSet<>(selectionPath.getTransientSelections());
+      for (final var attribute : orderByAttributes) {
+        if (attribute instanceof com.sap.olingo.jpa.processor.core.properties.JPAProcessorSimpleAttribute simple
+            && !simple.requiresJoin() && simple.getJPAPath().isTransient()) {
+          final var expression = calculatedProperty(simple.getJPAPath(), target);
+          if (expression.isPresent()) {
+            simple.setOrderExpression(expression.get());
+            calculated.add(simple.getJPAPath());
+          }
+        }
+      }
+      for (final var path : calculated) {
+        calculatedProperty(path, target).ifPresent(expression -> selections.add(expression.alias(path.getAlias())));
+      }
+      cq.multiselect(selections)
           .distinct(determineDistinct());
 
       final var whereClause = createWhere();

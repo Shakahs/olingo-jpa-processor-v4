@@ -1064,8 +1064,9 @@ abstract class IntermediateStructuredType<T> extends IntermediateModelElement im
           }
         } else if (attribute.isComplex()) { // Protection at attribute overrides protection within complex
           for (final JPAProtectionInfo info : attribute.getStructuredType().getProtections()) {
-            // Copy and extend path
-            final String pathName = attribute.getExternalName() + JPAPath.PATH_SEPARATOR + info.getPath().getAlias();
+            // Embedded key members are exposed directly on the entity.
+            final String pathName = attribute.isKey() ? info.getPath().getAlias()
+                : attribute.getExternalName() + JPAPath.PATH_SEPARATOR + info.getPath().getAlias();
             final JPAPath path = this.getPath(pathName, false);
             result.add(new ProtectionInfo(path, info));
           }
@@ -1426,6 +1427,7 @@ abstract class IntermediateStructuredType<T> extends IntermediateModelElement im
   }
 
   private static class ProtectionInfo implements JPAProtectionInfo {
+    private final String alternativeGroup;
     private final JPAPath pathToAttribute;
     private final String claimName;
     private final boolean wildcardSupported;
@@ -1438,12 +1440,14 @@ abstract class IntermediateStructuredType<T> extends IntermediateModelElement im
     public ProtectionInfo(final JPAPath path, final JPAProtectionInfo info) {
       this.pathToAttribute = path;
       this.claimName = info.getClaimName();
+      this.alternativeGroup = info.getAlternativeGroup();
       this.wildcardSupported = info.supportsWildcards();
     }
 
     public ProtectionInfo(final JPAPath path, final String claimName, final JPAAttribute attribute) {
       this.pathToAttribute = path;
       this.claimName = claimName;
+      this.alternativeGroup = ((IntermediateProperty) attribute).alternativeGroup(claimName);
       this.wildcardSupported = ((IntermediateProperty) attribute).protectionWithWildcard(claimName, path.getLeaf()
           .getType());
 
@@ -1457,6 +1461,11 @@ abstract class IntermediateStructuredType<T> extends IntermediateModelElement im
     @Override
     public String getClaimName() {
       return claimName;
+    }
+
+    @Override
+    public String getAlternativeGroup() {
+      return alternativeGroup;
     }
 
     @Override

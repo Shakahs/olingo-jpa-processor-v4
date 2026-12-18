@@ -38,4 +38,7 @@ public @interface EdmEntityType {
   Class<? extends EdmQueryExtensionProvider> extensionProvider() default EdmQueryExtensionProvider.class;
 
   EdmVisibleFor visibleFor() default @EdmVisibleFor;
+
+  /** Additional groups for a keyed read. An empty declaration inherits collection access. */
+  EdmVisibleFor readByKey() default @EdmVisibleFor;
 }

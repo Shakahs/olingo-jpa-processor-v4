@@ -57,6 +57,7 @@ import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAStructuredType;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPATopLevelEntity;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.exception.ODataJPAModelException;
 import com.sap.olingo.jpa.processor.core.api.JPACUDRequestHandler;
+import com.sap.olingo.jpa.processor.core.api.JPAManagedRecordHandler;
 import com.sap.olingo.jpa.processor.core.api.JPAODataRequestContextAccess;
 import com.sap.olingo.jpa.processor.core.api.JPAODataTransactionFactory.JPAODataTransaction;
 import com.sap.olingo.jpa.processor.core.api.JPAServiceDebugger.JPARuntimeMeasurement;
@@ -81,6 +82,7 @@ public final class JPACUDRequestProcessor extends JPAAbstractRequestProcessor {
   private static final String DEBUG_UPDATE_ENTITY = "updateEntity";
   private final ServiceMetadata serviceMetadata;
   private final JPAConversionHelper helper;
+  private String serviceRoot;
 
   public JPACUDRequestProcessor(final OData odata, final ServiceMetadata serviceMetadata,
       final JPAODataRequestContextAccess requestContext,
@@ -126,6 +128,7 @@ public final class JPACUDRequestProcessor extends JPAAbstractRequestProcessor {
       final ContentType responseFormat) throws ODataApplicationException, ODataLibraryException {
 
     try (JPARuntimeMeasurement measurement = debugger.newMeasurement(this, DEBUG_CREATE_ENTITY)) {
+      serviceRoot = request.getRawBaseUri();
       final JPACUDRequestHandler handler = requestContext.getCUDRequestHandler();
       final EdmBindingTargetInfo edmEntitySetInfo = Utility.determineModifyEntitySetAndKeys(uriInfo
           .getUriResourceParts());
@@ -180,6 +183,8 @@ public final class JPACUDRequestProcessor extends JPAAbstractRequestProcessor {
 
       // 1. Retrieve the entity set which belongs to the requested entity
       final List<UriResource> resourcePaths = uriInfo.getUriResourceParts();
+      if (handler instanceof JPAManagedRecordHandler && resourcePaths.size() != 1)
+        throw JPAManagedRecordHandler.denyWrite();
       // Note: only in our example we can assume that the first segment is the EntitySet
       final UriResourceEntitySet uriResourceEntitySet = (UriResourceEntitySet) resourcePaths.get(0);
       final EdmEntitySet edmEntitySet = uriResourceEntitySet.getEntitySet();
@@ -328,7 +333,8 @@ public final class JPACUDRequestProcessor extends JPAAbstractRequestProcessor {
       final Map<String, Object> keys = helper.convertUriKeys(odata, et, edmBindingTargetInfo.getKeyPredicates());
       final JPARequestEntityImpl requestEntity = (JPARequestEntityImpl) createRequestEntity(es, et, odataEntity, keys,
           headers, et.getAssociationPath(edmBindingTargetInfo.getNavigationPath()));
-      requestEntity.setBeforeImage(createBeforeImage(requestEntity, em));
+      if (!(requestContext.getCUDRequestHandler() instanceof JPAManagedRecordHandler))
+        requestEntity.setBeforeImage(createBeforeImage(requestEntity, em));
       return requestEntity;
     } catch (final ODataException e) {
       throw new ODataJPAProcessorException(e, BAD_REQUEST);
@@ -608,26 +614,47 @@ public final class JPACUDRequestProcessor extends JPAAbstractRequestProcessor {
   }
 
   private Map<JPAAssociationPath, List<JPARequestLink>> createRelationLinks(final JPAEntityType et,
-      final Entity odataEntity) throws ODataJPAModelException {
+      final Entity odataEntity) throws ODataException {
 
     final Map<JPAAssociationPath, List<JPARequestLink>> relationLinks =
         new HashMap<>();
     for (final Link binding : odataEntity.getNavigationBindings()) {
       final List<JPARequestLink> bindingLinks = new ArrayList<>();
       final JPAAssociationPath path = et.getAssociationPath(binding.getTitle());
+      if (path == null) throw JPAManagedRecordHandler.denyWrite();
       if (path.getLeaf().isCollection()) {
         for (final String bindingLink : binding.getBindingLinks()) {
-          final JPARequestLink requestLink = new JPARequestLinkImpl(path, bindingLink, helper);
+          final JPARequestLink requestLink = resolveBinding(path, bindingLink);
           bindingLinks.add(requestLink);
         }
       } else {
-        final JPARequestLink requestLink = new JPARequestLinkImpl(path, binding.getBindingLink(), helper);
+        final JPARequestLink requestLink = resolveBinding(path, binding.getBindingLink());
         bindingLinks.add(requestLink);
       }
       relationLinks.put(path, bindingLinks);
     }
     return relationLinks;
   }
+
+  private JPARequestLink resolveBinding(JPAAssociationPath path, String link) throws ODataException {
+    if (!(requestContext.getCUDRequestHandler() instanceof JPAManagedRecordHandler))
+      return new JPARequestLinkImpl(path, link, helper);
+    var target = (JPAEntityType) path.getTargetType();
+    var resource = odata.createUriHelper().parseEntityId(serviceMetadata.getEdm(), link, serviceRoot);
+    if (!resource.getEntitySet().getEntityType().getFullQualifiedName().equals(target.getExternalFQN()))
+      throw new ODataJPAProcessorException(ENTITY_TYPE_UNKNOWN, BAD_REQUEST, link);
+    var keys = helper.convertUriKeys(odata, target, resource.getKeyPredicates());
+    var values = new HashMap<String, Object>();
+    for (var join : path.getJoinColumnsList()) {
+      var key = join.getRightPath().getLeaf().getInternalName();
+      if (!keys.containsKey(key)) throw new ODataJPAProcessorException(ATTRIBUTE_NOT_FOUND, BAD_REQUEST, key);
+      values.put(join.getLeftPath().getLeaf().getInternalName(), keys.get(key));
+    }
+    return new RecordBinding(target, keys, values);
+  }
+
+  private record RecordBinding(JPAEntityType getEntityType, Map<String, Object> getRelatedKeys,
+      Map<String, Object> getValues) implements JPARequestLink {}
 
   private JPARequestEntity createRequestEntity(final EdmBindingTargetInfo edmEntitySetInfo,
       final List<UriResource> resourceParts,

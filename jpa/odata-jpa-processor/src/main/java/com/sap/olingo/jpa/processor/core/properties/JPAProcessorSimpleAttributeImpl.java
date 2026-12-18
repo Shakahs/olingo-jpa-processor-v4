@@ -18,6 +18,20 @@ import com.sap.olingo.jpa.processor.core.exception.ODataJPAIllegalArgumentExcept
 class JPAProcessorSimpleAttributeImpl extends JPAAbstractProcessorAttributeImpl implements JPAProcessorSimpleAttribute {
 
   private final boolean sortDescending;
+  private jakarta.persistence.criteria.Expression<?> orderExpression;
+
+  @Override
+  public void setOrderExpression(final jakarta.persistence.criteria.Expression<?> expression) {
+    orderExpression = expression;
+  }
+
+  @Override
+  public jakarta.persistence.criteria.Order createOrderBy(final CriteriaBuilder cb, final List<String> groups)
+      throws com.sap.olingo.jpa.processor.core.exception.ODataJPAQueryException {
+    if (orderExpression != null && path.isPartOfGroups(groups))
+      return addOrderByExpression(cb, sortDescending(), orderExpression);
+    return super.createOrderBy(cb, groups);
+  }
   private Optional<Path<Object>> criteriaPath;
   private Optional<From<?, ?>> from;
 

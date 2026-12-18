@@ -16,6 +16,16 @@
 	<url>https://github.com/SAP/olingo-jpa-processor-v4</url>
 	<dependencies>
 		<dependency>
+			<groupId>org.apache.olingo</groupId>
+			<artifactId>odata-client-core</artifactId>
+			<version>5.0.0</version>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.validation</groupId>
+			<artifactId>jakarta.validation-api</artifactId>
+			<version>3.1.1</version>
+		</dependency>
+		<dependency>
 			<groupId>com.sap.olingo</groupId>
 			<artifactId>odata-jpa-test</artifactId>
 			<scope>test</scope>

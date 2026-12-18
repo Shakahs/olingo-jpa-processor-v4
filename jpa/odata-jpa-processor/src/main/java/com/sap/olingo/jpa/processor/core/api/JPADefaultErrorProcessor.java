@@ -27,6 +27,10 @@ public final class JPADefaultErrorProcessor implements ErrorProcessor {
   @Override
   public void processError(ODataRequest request, ODataResponse response, ODataServerError serverError,
       ContentType responseFormat) {
+    if (serverError.getException() instanceof JPAManagedRecordHandler.RecordError error) {
+      serverError.setCode(error.getODataErrorCode());
+      serverError.setDetails(error.details);
+    }
     defaultProcessor.processError(request, response, serverError, responseFormat);
   }
 

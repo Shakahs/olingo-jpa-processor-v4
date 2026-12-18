@@ -92,11 +92,17 @@ public abstract class JPAAbstractJoinQuery extends JPAAbstractQuery {
       final JPAODataRequestContextAccess requestContext, final List<JPANavigationPropertyInfo> navigationInfo)
       throws ODataException {
 
+    this(odata, jpaEntityType, uriInfo, requestContext, navigationInfo, null);
+  }
+
+  JPAAbstractJoinQuery(final OData odata, final JPAEntityType jpaEntityType, final UriInfoResource uriInfo,
+      final JPAODataRequestContextAccess requestContext, final List<JPANavigationPropertyInfo> navigationInfo,
+      final CriteriaQuery<Tuple> statement) throws ODataException {
     super(odata, jpaEntityType, requestContext);
     this.requestContext = requestContext;
     this.locale = requestContext.getLocale();
     this.uriResource = uriInfo;
-    this.cq = cb.createTupleQuery();
+    this.cq = statement == null ? cb.createTupleQuery() : statement;
     this.navigationInfo = navigationInfo;
     this.lastInfo = determineLastInfo(navigationInfo);
     this.entitySet = Optional.empty();
@@ -799,7 +805,11 @@ public abstract class JPAAbstractJoinQuery extends JPAAbstractQuery {
       throws ODataJPAQueryException {
     try {
       final JPAEntityType sourceEt = this.navigationInfo.get(0).getEntityType();
-      this.root = query.from(sourceEt.getTypeClass());
+      if (this.root == null) {
+        this.root = query.from(sourceEt.getTypeClass());
+      } else if (!query.getRoots().contains(root) || !sourceEt.getTypeClass().equals(root.getJavaType())) {
+        throw new ODataJPAQueryException(QUERY_PREPARATION_FILTER_ERROR, BAD_REQUEST);
+      }
       joinTables.put(sourceEt.getExternalFQN().getFullQualifiedNameAsString(), root);
     } catch (final ODataJPAModelException e) {
       throw new ODataJPAQueryException(e, INTERNAL_SERVER_ERROR);

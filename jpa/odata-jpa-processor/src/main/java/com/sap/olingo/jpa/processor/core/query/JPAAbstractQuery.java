@@ -53,6 +53,7 @@ import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAEntityType;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAJoinTable;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAOnConditionItem;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAPath;
+import com.sap.olingo.jpa.metadata.core.edm.annotation.EdmTransientPropertyCalculator;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAProtectionInfo;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAServiceDocument;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAStructuredType;
@@ -73,6 +74,27 @@ import com.sap.olingo.jpa.processor.core.properties.JPAOrderByPropertyFactory;
 import com.sap.olingo.jpa.processor.core.properties.JPAProcessorAttribute;
 
 public abstract class JPAAbstractQuery {
+  private final Map<From<?, ?>, Map<JPAPath, Expression<?>>> calculatedProperties = new HashMap<>();
+
+  public Optional<Expression<?>> calculatedProperty(final JPAPath path, final From<?, ?> row)
+      throws ODataApplicationException {
+    if (path == null || !path.isTransient() || path.getPath().size() != 1 || !path.isPartOfGroups(groups))
+      return Optional.empty();
+    try {
+      final var constructor = path.getLeaf().getCalculatorConstructor();
+      if (constructor == null || !EdmTransientPropertyCalculator.Criteria.class.isAssignableFrom(
+          constructor.getDeclaringClass()))
+        return Optional.empty();
+    } catch (final ODataJPAModelException e) {
+      throw new ODataJPAQueryException(e, INTERNAL_SERVER_ERROR);
+    }
+    final var calculator = getContext().getCalculator(path.getLeaf());
+    if (calculator.orElse(null) instanceof EdmTransientPropertyCalculator.Criteria<?> criteria) {
+      final var expressions = calculatedProperties.computeIfAbsent(row, ignored -> new HashMap<>());
+      return Optional.of(expressions.computeIfAbsent(path, ignored -> criteria.createExpression(cb, getQuery(), row)));
+    }
+    return Optional.empty();
+  }
   protected static final String PERMISSIONS_REGEX = ".*[\\*\\%\\+\\_].*";
   protected static final String SELECT_ITEM_SEPARATOR = ",";
   protected static final String SELECT_ALL = "*";
@@ -147,6 +169,11 @@ public abstract class JPAAbstractQuery {
 
   protected Expression<Boolean> addWhereClause(Expression<Boolean> whereCondition,
       final Expression<Boolean> additionalExpression) {
+    return addWhereClause(cb, whereCondition, additionalExpression);
+  }
+
+  private static Expression<Boolean> addWhereClause(final CriteriaBuilder cb, Expression<Boolean> whereCondition,
+      final Expression<Boolean> additionalExpression) {
 
     if (additionalExpression != null) {
       if (whereCondition == null) {
@@ -159,6 +186,11 @@ public abstract class JPAAbstractQuery {
   }
 
   protected Expression<Boolean> orWhereClause(Expression<Boolean> whereCondition,
+      final Expression<Boolean> additionalExpression) {
+    return orWhereClause(cb, whereCondition, additionalExpression);
+  }
+
+  private static Expression<Boolean> orWhereClause(final CriteriaBuilder cb, Expression<Boolean> whereCondition,
       final Expression<Boolean> additionalExpression) {
 
     if (additionalExpression != null) {
@@ -303,21 +335,49 @@ public abstract class JPAAbstractQuery {
   protected Expression<Boolean> createProtectionWhereForEntityType(
       final Optional<JPAODataClaimProvider> claimsProvider, final JPAEntityType et, final From<?, ?> from)
       throws ODataJPAQueryException {
+    return createProtectionWhereForEntityType(cb, getQuery(), claimsProvider, et, from);
+  }
+
+  public static Expression<Boolean> createProtectionWhereForEntityType(final CriteriaBuilder cb,
+      final AbstractQuery<?> query,
+      final Optional<JPAODataClaimProvider> claimsProvider, final JPAEntityType et, final From<?, ?> from)
+      throws ODataJPAQueryException {
     try {
       jakarta.persistence.criteria.Expression<Boolean> restriction = null;
       final Map<String, From<?, ?>> dummyJoinTables = new HashMap<>(1);
+      final Map<String, Expression<Boolean>> alternatives = new HashMap<>();
       for (final JPAProtectionInfo protection : et.getProtections()) { // look for protected attributes
-        final List<JPAClaimsPair<?>> values = claimsProvider.get().get(protection.getClaimName()); // NOSONAR
-        if (values.isEmpty()) {
+        final String group = protection.getAlternativeGroup();
+        final var provider = claimsProvider.orElseThrow();
+        final var allowedKeys = provider.getClaimQuery(protection.getClaimName(), cb, query);
+        if (allowedKeys.isPresent()) {
+          final Path<?> path = ExpressionUtility.convertToCriteriaPath(dummyJoinTables, from, protection.getPath());
+          final var match = path.in(allowedKeys.get());
+          if (group.isEmpty()) restriction = addWhereClause(cb, restriction, match);
+          else alternatives.merge(group, match, cb::or);
+          continue;
+        }
+        final List<JPAClaimsPair<?>> values = provider.get(protection.getClaimName());
+        if (values.isEmpty() && group.isEmpty()) {
+          if (provider.hasResolvedClaim(protection.getClaimName())) {
+            restriction = addWhereClause(cb, restriction, cb.disjunction());
+            continue;
+          }
           throw new ODataJPAQueryException(MISSING_CLAIM, HttpStatusCode.FORBIDDEN);
         }
-        if (!(containsAll(values))) {
+        if (values.isEmpty()) {
+          alternatives.putIfAbsent(group, cb.disjunction());
+        } else if (containsAll(values)) {
+          if (!group.isEmpty()) alternatives.put(group, cb.conjunction());
+        } else {
           final Path<?> path = ExpressionUtility.convertToCriteriaPath(dummyJoinTables, from, protection.getPath());
-          restriction = addWhereClause(restriction, createProtectionWhereForAttribute(values, path, protection
-              .supportsWildcards()));
+          final var match = createProtectionWhereForAttribute(cb, values, path, protection.supportsWildcards());
+          if (group.isEmpty()) restriction = addWhereClause(cb, restriction, match);
+          else alternatives.merge(group, match, cb::or);
         }
-
       }
+      for (var alternative : alternatives.values())
+        restriction = addWhereClause(cb, restriction, alternative);
       return restriction;
     } catch (final NoSuchElementException e) {
       throw new ODataJPAQueryException(MISSING_CLAIMS_PROVIDER, HttpStatusCode.FORBIDDEN);
@@ -326,7 +386,7 @@ public abstract class JPAAbstractQuery {
     }
   }
 
-  private boolean containsAll(final List<JPAClaimsPair<?>> values) {
+  private static boolean containsAll(final List<JPAClaimsPair<?>> values) {
     return values.stream()
         .anyMatch(value -> JPAClaimsPair.ALL.equals(value.min));
   }
@@ -412,7 +472,9 @@ public abstract class JPAAbstractQuery {
             .map(o -> factory.createProperty(o, jpaEntity, getLocale()))
             .collect(Collectors.toList()); // NOSONAR
         for (final var orderByAttribute : orderByAttributes) {
-          if (!orderByAttribute.isSortable())
+          if (!orderByAttribute.isSortable() && !(this instanceof JPAJoinQuery
+              && orderByAttribute instanceof com.sap.olingo.jpa.processor.core.properties.JPAProcessorSimpleAttribute
+              && orderByAttribute.getJPAPath().isTransient() && !orderByAttribute.requiresJoin()))
             throw new ODataJPAQueryException(QUERY_PREPARATION_ORDER_BY_NOT_SUPPORTED, BAD_REQUEST, orderByAttribute
                 .getAlias());
         }
@@ -464,7 +526,7 @@ public abstract class JPAAbstractQuery {
   abstract JPAODataRequestContextAccess getContext();
 
   @SuppressWarnings({ "unchecked" })
-  private <Y extends Comparable<? super Y>> Predicate createBetween(final JPAClaimsPair<?> value, final Path<?> path) {
+  private static <Y extends Comparable<? super Y>> Predicate createBetween(final CriteriaBuilder cb, final JPAClaimsPair<?> value, final Path<?> path) {
     return cb.between((jakarta.persistence.criteria.Expression<? extends Y>) path, (Y) value.min, (Y) value.max);
   }
 
@@ -483,7 +545,7 @@ public abstract class JPAAbstractQuery {
   }
 
   @SuppressWarnings("unchecked")
-  private Expression<Boolean> createProtectionWhereForAttribute(final List<JPAClaimsPair<?>> values, final Path<?> path,
+  private static Expression<Boolean> createProtectionWhereForAttribute(final CriteriaBuilder cb, final List<JPAClaimsPair<?>> values, final Path<?> path,
       final boolean wildcardsSupported) throws ODataJPAQueryException {
 
     jakarta.persistence.criteria.Expression<Boolean> attributeRestriction = null;
@@ -492,21 +554,21 @@ public abstract class JPAAbstractQuery {
         if (wildcardsSupported && containsWildcard((String) value.min)) {
           throw new ODataJPAQueryException(WILDCARD_UPPER_NOT_SUPPORTED, HttpStatusCode.BAD_REQUEST);
         } else {
-          attributeRestriction = orWhereClause(attributeRestriction, createBetween(value, path));
+          attributeRestriction = orWhereClause(cb, attributeRestriction, createBetween(cb, value, path));
         }
       } else {
         if (wildcardsSupported && containsWildcard((String) value.min)) {
-          attributeRestriction = orWhereClause(attributeRestriction, cb.like((Path<String>) path,
+          attributeRestriction = orWhereClause(cb, attributeRestriction, cb.like((Path<String>) path,
               ((String) value.min).replace('*', '%').replace('+', '_')));
         } else {
-          attributeRestriction = orWhereClause(attributeRestriction, cb.equal(path, value.min));
+          attributeRestriction = orWhereClause(cb, attributeRestriction, cb.equal(path, value.min));
         }
       }
     }
     return attributeRestriction;
   }
 
-  private boolean containsWildcard(final String min) {
+  private static boolean containsWildcard(final String min) {
     return min.contains("*")
         || min.contains("+")
         || min.contains("%")

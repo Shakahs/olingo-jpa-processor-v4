@@ -39,6 +39,15 @@ import jakarta.persistence.Tuple;
  *
  */
 public interface EdmTransientPropertyCalculator<I> {
+  /** A database calculation shared by selection, ordering and predicates in a Criteria query.
+   * The selected expression is available to calculateProperty under the EDM property alias. */
+  interface Criteria<I> extends EdmTransientPropertyCalculator<I> {
+    jakarta.persistence.criteria.Expression<?> createExpression(
+        jakarta.persistence.criteria.CriteriaBuilder builder,
+        jakarta.persistence.criteria.AbstractQuery<?> query,
+        jakarta.persistence.criteria.From<?, ?> row);
+  }
+
   /**
    * This method is called in case the transient property is a primitive, simple property.
    * @param row One row read from the database

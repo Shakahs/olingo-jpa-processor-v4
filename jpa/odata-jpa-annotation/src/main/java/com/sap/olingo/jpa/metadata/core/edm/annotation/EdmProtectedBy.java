@@ -24,6 +24,9 @@ public @interface EdmProtectedBy {
    */
   String name();
 
+  /** Claims in the same nonempty group are alternatives. Different groups must all match. */
+  String anyOf() default "";
+
   /**
    * Optional: At embedded attributes the path to the attribute that shall be protected by the claim. In case the path
    * is composed, path segments joined together by forward slashes (/).</p> The correctness of the pass is check late

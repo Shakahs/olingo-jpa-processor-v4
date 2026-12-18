@@ -32,15 +32,23 @@ public class JPAMemberOperator implements JPAOperator {
   private final From<?, ?> root;
   private final JPAAssociationPath association;
   private final JPAPath attributePath;
+  private final jakarta.persistence.criteria.Expression<?> calculation;
 
   JPAMemberOperator(final From<?, ?> parent, final Member member, final JPAAssociationPath association,
       final List<String> list, final JPAPath attributePath) throws ODataApplicationException {
+    this(parent, member, association, list, attributePath, null);
+  }
+
+  JPAMemberOperator(final From<?, ?> parent, final Member member, final JPAAssociationPath association,
+      final List<String> list, final JPAPath attributePath, final jakarta.persistence.criteria.Expression<?> calculation)
+      throws ODataApplicationException {
 
     super();
     this.member = member;
     this.root = parent;
     this.association = association;
     this.attributePath = attributePath;
+    this.calculation = calculation;
     checkGroup(list);
   }
 
@@ -49,7 +57,8 @@ public class JPAMemberOperator implements JPAOperator {
   }
 
   @Override
-  public Path<?> get() throws ODataApplicationException {
+  public jakarta.persistence.criteria.Expression<?> get() throws ODataApplicationException {
+    if (calculation != null) return calculation;
     return attributePath == null ? null : determineCriteriaPath(attributePath);
   }
 

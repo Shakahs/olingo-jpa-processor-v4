@@ -315,11 +315,12 @@ public class JPAConversionHelper {
     final Method[] methods = instance.getClass().getMethods();
     for (final Method meth : methods) {
       final String methodName = meth.getName();
-      if (methodName.substring(0, 3).equals("get") && methodName.length() > 3) {
+      if (methodName.startsWith("get") && methodName.length() > 3 && meth.getParameterCount() == 0
+          && meth.getDeclaringClass() != Object.class && !java.lang.reflect.Modifier.isStatic(meth.getModifiers())) {
         final String attributeName = methodName.substring(3, 4).toLowerCase() + methodName.substring(4);
         try {
           final Object value = meth.invoke(instance);
-          getterMap.put(attributeName, value);
+          getterMap.put(attributeName, value instanceof java.util.Optional<?> optional ? optional.orElse(null) : value);
         } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException e) {
           throw new ODataJPAProcessorException(MessageKeys.ATTRIBUTE_RETRIEVAL_FAILED,
               HttpStatusCode.INTERNAL_SERVER_ERROR, e, attributeName);

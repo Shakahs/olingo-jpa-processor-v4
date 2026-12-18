@@ -64,9 +64,14 @@ abstract class JPAAbstractRootJoinQuery extends JPAAbstractJoinQuery {
   }
 
   JPAAbstractRootJoinQuery(final OData odata, final JPAODataRequestContextAccess requestContext) throws ODataException {
-    super(odata, determineTargetEntityType(requestContext),
+    this(odata, requestContext, null);
+  }
+
+  JPAAbstractRootJoinQuery(final OData odata, final JPAODataRequestContextAccess requestContext,
+      final jakarta.persistence.criteria.CriteriaQuery<Tuple> statement) throws ODataException {
+    super(odata, determineTargetEntityType(requestContext), requestContext.getUriInfo(),
         requestContext, determineNavigationInfo(requestContext.getEdmProvider().getServiceDocument(), requestContext
-            .getUriInfo()));
+            .getUriInfo()), statement);
     entitySet = determineTargetEntitySet(requestContext);
   }
 

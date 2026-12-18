@@ -44,6 +44,7 @@ import org.apache.olingo.commons.api.edm.provider.CsdlProperty;
 import org.apache.olingo.commons.api.edm.provider.annotation.CsdlDynamicExpression;
 
 import com.sap.olingo.jpa.metadata.api.JPAHttpHeaderMap;
+import com.sap.olingo.jpa.metadata.api.JPARequestParameterMap;
 import com.sap.olingo.jpa.metadata.core.edm.annotation.EdmGeospatial;
 import com.sap.olingo.jpa.metadata.core.edm.annotation.EdmIgnore;
 import com.sap.olingo.jpa.metadata.core.edm.annotation.EdmProtectedBy;
@@ -56,7 +57,6 @@ import com.sap.olingo.jpa.metadata.core.edm.extension.vocabularies.Applicability
 import com.sap.olingo.jpa.metadata.core.edm.extension.vocabularies.ODataAnnotatable;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAAttribute;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAEdmNameBuilder;
-import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAParameter;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAPath;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.api.JPAStructuredType;
 import com.sap.olingo.jpa.metadata.core.edm.mapper.exception.ODataJPAModelException;
@@ -246,7 +246,7 @@ abstract class IntermediateProperty extends IntermediateModelElement implements 
 
   protected void buildProperty(final JPAEdmNameBuilder nameBuilder) throws ODataJPAModelException {
     // Set element specific attributes of super type
-    this.setExternalName(nameBuilder.buildPropertyName(internalName));
+    this.setExternalName(nameBuilder.buildPropertyName(jpaAttribute));
     entityType = dbType = determinePropertyType();
 
     if (this.jpaAttribute.getJavaMember() instanceof AnnotatedElement) {
@@ -465,6 +465,11 @@ abstract class IntermediateProperty extends IntermediateModelElement implements 
     return true;
   }
 
+  String alternativeGroup(final String claimName) {
+    final var protection = externalProtectedPathNames.get(claimName);
+    return protection == null ? "" : protection.getAlternativeGroup();
+  }
+
   void setFacet() throws ODataJPAModelException {
     if (jpaAttribute.getJavaMember() instanceof AnnotatedElement) {
       final var jpaColumn = ((AnnotatedElement) jpaAttribute.getJavaMember()).getAnnotation(Column.class);
@@ -580,7 +585,7 @@ abstract class IntermediateProperty extends IntermediateModelElement implements 
     if (constructor.getParameters() != null) {
       for (final Parameter p : constructor.getParameters()) {
         if (!(p.getType().isAssignableFrom(EntityManager.class)
-            || p.getType().isAssignableFrom(JPAParameter.class)
+            || p.getType().isAssignableFrom(JPARequestParameterMap.class)
             || p.getType().isAssignableFrom(JPAHttpHeaderMap.class)))
           throw new ODataJPAModelException(TRANSIENT_CALCULATOR_WRONG_PARAMETER,
               calculator.getName(), jpaAttribute.getName(),
@@ -691,7 +696,7 @@ abstract class IntermediateProperty extends IntermediateModelElement implements 
       externalNames.add(getExternalName());
     }
     externalProtectedPathNames.put(protectionClaimName, new JPAProtectionInfo(externalNames, jpaProtectedBy
-        .wildcardSupported()));
+        .wildcardSupported(), jpaProtectedBy.anyOf()));
   }
 
   private List<String> determineRequiredAttributesTransient(final EdmTransient jpaTransient) {

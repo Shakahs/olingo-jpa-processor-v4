@@ -4,6 +4,9 @@ import java.util.List;
 import java.util.Optional;
 
 import javax.annotation.Nonnull;
+import jakarta.persistence.criteria.AbstractQuery;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Subquery;
 
 /**
  * Container that provides claims
@@ -19,6 +22,16 @@ public interface JPAODataClaimProvider {
    */
   @Nonnull
   List<JPAClaimsPair<?>> get(final String attributeName); // NOSONAR
+
+  /** Resolve database-backed grant keys inside the same statement as the protected records. */
+  default Optional<Subquery<?>> getClaimQuery(String name, CriteriaBuilder builder, AbstractQuery<?> query) {
+    return Optional.empty();
+  }
+
+  /** An explicitly resolved empty grant list matches no records. A missing claim still fails authorization. */
+  default boolean hasResolvedClaim(final String attributeName) {
+    return false;
+  }
 
   /**
    *

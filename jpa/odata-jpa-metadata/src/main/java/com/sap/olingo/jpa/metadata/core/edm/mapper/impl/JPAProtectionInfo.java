@@ -5,9 +5,15 @@ import java.util.List;
 final class JPAProtectionInfo {
   private final List<String> path;
   private final boolean wildcards;
+  private final String alternativeGroup;
 
   JPAProtectionInfo(List<String> path, boolean wildcards) {
+    this(path, wildcards, "");
+  }
+
+  JPAProtectionInfo(List<String> path, boolean wildcards, String alternativeGroup) {
     super();
+    this.alternativeGroup = alternativeGroup;
     this.path = path;
     this.wildcards = wildcards;
   }
@@ -19,6 +25,10 @@ final class JPAProtectionInfo {
 
   List<String> getPath() {
     return path;
+  }
+
+  String getAlternativeGroup() {
+    return alternativeGroup;
   }
 
   /**

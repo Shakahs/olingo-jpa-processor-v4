@@ -197,7 +197,10 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
       }
       final JPAPath attributePath = determineAttributePath(this.jpaComplier.getJpaEntityType(),
           this.jpaComplier.getParent().getJpaEntity(), member, jpaComplier.getAssociation());
-      checkTransient(attributePath);
+      final var expression = attributePath != null && attributePath.isTransient()
+          ? jpaComplier.getParent().calculatedProperty(attributePath, jpaComplier.getRoot())
+          : java.util.Optional.<jakarta.persistence.criteria.Expression<?>>empty();
+      if (expression.isEmpty()) checkTransient(attributePath);
       if (getLambdaType(member.getResourcePath()) == UriResourceKind.lambdaAny) {
         return new JPALambdaAnyOperation(this.jpaComplier, member);
       } else if (getLambdaType(member.getResourcePath()) == UriResourceKind.lambdaAll) {
@@ -207,7 +210,7 @@ class JPAVisitor implements JPAExpressionVisitor { // NOSONAR
       }
       jpaComplier.getWatchDog().ifPresent(watchDog -> watchDog.watch(attributePath));
       return new JPAMemberOperator(this.jpaComplier.getRoot(), member, jpaComplier
-          .getAssociation(), this.jpaComplier.getGroups(), attributePath);
+          .getAssociation(), this.jpaComplier.getGroups(), attributePath, expression.orElse(null));
     }
   }
 

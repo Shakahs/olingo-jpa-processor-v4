@@ -3,6 +3,8 @@
  */
 package com.sap.olingo.jpa.metadata.core.edm.mapper.api;
 
+import java.lang.reflect.AnnotatedElement;
+import com.sap.olingo.jpa.metadata.core.edm.annotation.EdmAlias;
 import javax.annotation.Nonnull;
 
 import jakarta.persistence.Column;
@@ -122,6 +124,14 @@ public interface JPAEdmNameBuilder {
    */
   @Nonnull
   String buildPropertyName(final String jpaAttributeName);
+
+  default String buildPropertyName(final Attribute<?, ?> attribute) {
+    if (attribute.getJavaMember() instanceof AnnotatedElement member) {
+      final var alias = member.getAnnotation(EdmAlias.class);
+      if (alias != null) return alias.name();
+    }
+    return buildPropertyName(attribute.getName());
+  }
 
   /**
    * @return name space to a schema

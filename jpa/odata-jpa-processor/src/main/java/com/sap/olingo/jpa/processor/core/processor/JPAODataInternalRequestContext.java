@@ -18,6 +18,7 @@ import jakarta.persistence.EntityManager;
 import org.apache.olingo.server.api.OData;
 import org.apache.olingo.server.api.uri.UriInfo;
 import org.apache.olingo.server.api.uri.UriInfoResource;
+import org.apache.olingo.server.api.uri.UriResourceEntitySet;
 
 import com.sap.olingo.jpa.metadata.api.JPAEdmProvider;
 import com.sap.olingo.jpa.metadata.api.JPAHttpHeaderMap;
@@ -73,6 +74,29 @@ public final class JPAODataInternalRequestContext implements JPAODataRequestCont
   private Optional<JPAODataPagingProvider> pagingProvider;
   private JPAODataPathInformation pathInformation;
   private String mappingPath;
+  private List<JPAODataInternalRequestContext> persistenceUnits = List.of();
+
+  /** Resource paths have already been parsed against the caller's EDM, including each part of a batch. */
+  public void setPersistenceUnits(List<JPAODataInternalRequestContext> units) {
+    this.persistenceUnits = List.copyOf(units);
+  }
+
+  static JPAODataRequestContextAccess selectPersistenceUnit(JPAODataRequestContextAccess context,
+      UriInfoResource resource) throws ODataJPAProcessorException {
+    if (!(context instanceof JPAODataInternalRequestContext request) || request.persistenceUnits.isEmpty()
+        || resource == null || resource.getUriResourceParts().isEmpty()
+        || !(resource.getUriResourceParts().get(0) instanceof UriResourceEntitySet root)) return context;
+    var type = root.getEntitySet().getEntityType().getFullQualifiedName();
+    JPAODataInternalRequestContext selected = null;
+    for (var unit : request.persistenceUnits) {
+      if (unit.getEdmProvider().getServiceDocument().getEntity(type) != null) {
+        if (selected != null) throw new ODataJPAProcessorException(NO_METADATA_PROVIDER, INTERNAL_SERVER_ERROR);
+        selected = unit;
+      }
+    }
+    if (selected == null) throw new ODataJPAProcessorException(NO_METADATA_PROVIDER, INTERNAL_SERVER_ERROR);
+    return selected;
+  }
 
   public JPAODataInternalRequestContext(@Nonnull final JPAODataRequestContext requestContext,
       @Nonnull final JPAODataSessionContextAccess sessionContext, final OData odata) {
@@ -110,13 +134,14 @@ public final class JPAODataInternalRequestContext implements JPAODataRequestCont
       final JPAODataPathInformation pathInformation)
       throws ODataJPAProcessorException {
 
-    copyContextValues(context);
+    final var selected = selectPersistenceUnit(context, uriInfo);
+    copyContextValues(selected);
     this.serializer = serializer;
     this.cudRequestHandler = this.cudRequestHandler == null ? new JPADefaultCUDRequestHandler()
         : this.cudRequestHandler;
     this.uriInfo = uriInfo;
     this.header = new JPAHttpHeaderHashMap(header);
-    this.customParameter = new JPARequestParameterHashMap(context.getRequestParameter());
+    this.customParameter = new JPARequestParameterHashMap(selected.getRequestParameter());
     this.hookFactory = new JPAHookFactory(em, this.header, customParameter);
     this.pathInformation = pathInformation != null ? pathInformation : this.pathInformation;
   }
