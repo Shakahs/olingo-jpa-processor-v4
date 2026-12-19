@@ -113,6 +113,9 @@ abstract class JPAOperationRequestProcessor extends JPAAbstractRequestProcessor 
 
     final List<Object> jpaQueryResult = new ArrayList<>();
     jpaQueryResult.addAll((Collection<?>) result);
+    // An operation that builds its values itself answers them as Olingo's complex values, as it does one value.
+    if (jpaQueryResult.stream().allMatch(ComplexValue.class::isInstance))
+      return jpaQueryResult.stream().map(ComplexValue.class::cast).toList();
     try {
       return new JPAComplexResultConverter(sd, jpaQueryResult, returnType).getResult();
     } catch (SerializerException | URISyntaxException e) {
